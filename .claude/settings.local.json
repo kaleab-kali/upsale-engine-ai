@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__plugin_context7_context7__resolve-library-id",
+      "Bash(grep -r v2 C:/Users/kali/Desktop/novek/luxai/luxai --include=*.md --include=*.json --include=*.ts --include=*.tsx)",
+      "Bash(find C:/Users/kali/Desktop/novek -name *LUXAI_v2* -o -name *luxai-v2* -o -name *v2* -type d)"
+    ]
+  }
+}
