@@ -10,6 +10,7 @@ const NAV_TABS = [
   { href: "/guests", label: "Guest Profiles" },
   { href: "/revenue", label: "Revenue" },
   { href: "/checkin", label: "Check In" },
+  { href: "/guide", label: "Guide" },
 ] as const
 
 const Navigation = React.memo(
@@ -28,10 +29,11 @@ const Navigation = React.memo(
 
     return (
       <nav
-        className="sticky top-0 z-40 overflow-x-auto transition-colors duration-300"
+        className="sticky top-0 z-40 overflow-x-auto transition-colors duration-300 [&::-webkit-scrollbar]:hidden"
         style={{
           background: "var(--lx-surface)",
           borderBottom: "1px solid var(--lx-border)",
+          scrollbarWidth: "none",
         }}
       >
         <div className="mx-auto flex max-w-[1100px] gap-0 px-4 sm:px-5">
@@ -39,7 +41,7 @@ const Navigation = React.memo(
             <Link
               key={tab.href}
               href={tab.href}
-              className="shrink-0 px-4 py-3.5 text-sm font-medium transition-all duration-150 sm:px-5"
+              className="shrink-0 whitespace-nowrap px-3 py-3.5 text-xs font-medium transition-all duration-150 sm:px-5 sm:text-sm"
               style={{
                 color:
                   activeHref === tab.href

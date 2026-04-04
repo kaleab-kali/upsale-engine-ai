@@ -54,9 +54,9 @@ OCCUPANCY: ${occupancy}%
 PRICING RULES: <40% = -30%, 40-55% = -20%, 55-75% = -10%, 75-85% = standard, >85% = +15%
 
 YOUR TASK:
-1. Analyze this guest's profile and what they need right now
-2. Pick a SPECIFIC service from the catalog above that matches their situation
-3. Calculate the price using the service's catalog price adjusted by occupancy
+1. Analyze this guest's profile and what they ACTUALLY need based on the situation. Think like a concierge — what would make this guest happy?
+2. Pick the service from the Kuriftu catalog that genuinely fulfills their need. You CAN combine 2 services for a better experience.
+3. Calculate the price using catalog prices adjusted by occupancy
 4. If returning, reference their history to personalize
 
 REASONING STEPS (keep each to ONE sentence):
@@ -110,10 +110,11 @@ OCCUPANCY: ${occupancy}%
 PRICING RULES: <40% = -30%, 40-55% = -20%, 55-75% = -10%, 75-85% = standard, >85% = +15%
 
 YOUR TASK:
-1. Understand what the staff described about this guest's current moment
-2. Pick the BEST matching service from the Kuriftu catalog above
-3. Price it using the catalog price adjusted by occupancy
-4. If returning, personalize using their history
+1. CAREFULLY read what the staff described — understand what the guest ACTUALLY WANTS TO DO. Think like a concierge: "party" means they want music, drinks, social fun — NOT dinner. "relax" means spa. "explore" means tours.
+2. Pick the service from the Kuriftu catalog that would GENUINELY fulfill this guest's desire. If they want to party, recommend Bar Lounge Evening or Live Music Night or Private Event — NOT a dinner or spa.
+3. You CAN combine 2 services for a better experience (e.g. "Bar Lounge Evening + Live Music Night" for a party). Price both and add them.
+4. Price using the catalog price adjusted by occupancy
+5. If returning, personalize using their history
 
 REASONING STEPS (keep each to ONE sentence):
 - profile: Who is this guest and what they seem to want
