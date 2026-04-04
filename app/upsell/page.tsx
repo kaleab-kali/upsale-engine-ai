@@ -22,6 +22,7 @@ const UpsellPage = React.memo(
 
     const [selectedGuestId, setSelectedGuestId] = useState("")
     const [chatMsg, setChatMsg] = useState("")
+    const [activeTrigger, setActiveTrigger] = useState<string | null>(null)
 
     const inHouse = useMemo(
       () => guests.filter((g) => g.status === "in-house"),
@@ -43,17 +44,19 @@ const UpsellPage = React.memo(
 
     const handleTrigger = useCallback(
       (trigger: Trigger) => {
-        if (!guest) return
+        if (!guest || isAnalyzing) return
+        setActiveTrigger(trigger.id)
         triggerAI(guest.id, trigger)
       },
-      [guest, triggerAI]
+      [guest, isAnalyzing, triggerAI]
     )
 
     const handleChat = useCallback(() => {
-      if (!guest || !chatMsg.trim()) return
+      if (!guest || !chatMsg.trim() || isAnalyzing) return
+      setActiveTrigger(null)
       triggerCustomAI(guest.id, chatMsg)
       setChatMsg("")
-    }, [guest, chatMsg, triggerCustomAI])
+    }, [guest, chatMsg, isAnalyzing, triggerCustomAI])
 
     const handleChatKey = useCallback(
       (e: React.KeyboardEvent) => {
@@ -72,6 +75,11 @@ const UpsellPage = React.memo(
 
     return (
       <div className="flex flex-col gap-5">
+        {isAnalyzing && (
+          <div className="overflow-hidden rounded-full" style={{ height: 3, background: "var(--lx-surface-alt)" }}>
+            <div className="h-full animate-pulse rounded-full" style={{ width: "60%", background: "var(--lx-amber)", animationDuration: "1.5s" }} />
+          </div>
+        )}
         <div>
           <div
             className="mb-1 font-[family-name:var(--font-display)] text-xl sm:text-2xl"
@@ -147,8 +155,11 @@ const UpsellPage = React.memo(
                   key={tr.id}
                   onClick={() => handleTrigger(tr)}
                   disabled={isAnalyzing}
-                  className="cursor-pointer rounded-lg p-2.5 text-left transition-colors disabled:opacity-50 sm:p-3"
-                  style={{ background: "var(--lx-bg)", border: "1px solid var(--lx-border)" }}
+                  className="cursor-pointer rounded-lg p-2.5 text-left transition-all disabled:opacity-50 sm:p-3"
+                  style={{
+                    background: activeTrigger === tr.id ? "var(--lx-amber-soft)" : "var(--lx-bg)",
+                    border: activeTrigger === tr.id ? "2px solid var(--lx-amber)" : "1px solid var(--lx-border)",
+                  }}
                 >
                   <div className="text-xs font-medium" style={{ color: "var(--lx-text)" }}>
                     {tr.label}
@@ -176,7 +187,7 @@ const UpsellPage = React.memo(
                 className="cursor-pointer rounded-lg px-4 py-2.5 text-xs font-medium text-white disabled:opacity-50"
                 style={{ background: "var(--lx-amber)", border: "none" }}
               >
-                Ask AI
+                {isAnalyzing ? "Analyzing..." : "Ask AI"}
               </button>
             </div>
           </div>

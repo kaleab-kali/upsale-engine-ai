@@ -266,6 +266,10 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       const guest = guests.find((g) => g.id === guestId)
       if (!guest) return
 
+      setIsAnalyzing(true)
+      setReasoning(null)
+      setCurrentOffer(null)
+
       const newOffersMade = guest.offers_made + 1
       setGuests((prev) =>
         prev.map((g) =>
@@ -285,6 +289,10 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     async (guestId: string, message: string) => {
       const guest = guests.find((g) => g.id === guestId)
       if (!guest) return
+
+      setIsAnalyzing(true)
+      setReasoning(null)
+      setCurrentOffer(null)
 
       const newOffersMade = guest.offers_made + 1
       setGuests((prev) =>

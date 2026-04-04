@@ -63,11 +63,11 @@ REASONING STEPS (keep each to ONE sentence):
 - profile: Who is this guest and what's their current situation
 - service_match: Which specific Kuriftu service fits this moment and why
 - price_math: "Service X: Br [catalog price] x [occupancy adjustment] = Br [final]"
-- history: Past visit insight (or null if first visit)
+- history: ONLY if RETURNING GUEST data exists above. If first-time guest, MUST be null. NEVER invent history.
 - decision: "Recommend [service name] at Br [price]. [N]% confidence."
 
 Respond ONLY with compact JSON:
-{"reasoning":{"profile":"...","service_match":"...","price_math":"...","history":"... or null","decision":"..."},"offer":{"title":"the service name","description":"one sentence about this specific activity at Kuriftu","price":0,"original_price":0,"discount_pct":0,"confidence":0}}`
+{"reasoning":{"profile":"...","service_match":"...","price_math":"...","history":null,"decision":"..."},"offer":{"title":"the service name","description":"one sentence about this specific activity at Kuriftu","price":0,"original_price":0,"discount_pct":0,"confidence":0}}`
 
   return prompt
 }
@@ -119,11 +119,11 @@ REASONING STEPS (keep each to ONE sentence):
 - profile: Who is this guest and what they seem to want
 - service_match: Which specific Kuriftu service fits and why
 - price_math: "Service X: Br [catalog price] x [occupancy adjustment] = Br [final]"
-- history: Past visit insight (or null if first visit)
+- history: ONLY if RETURNING GUEST data exists above. If first-time guest, MUST be null. NEVER invent history.
 - decision: "Recommend [service name] at Br [price]. [N]% confidence."
 
 Respond ONLY with compact JSON:
-{"reasoning":{"profile":"...","service_match":"...","price_math":"...","history":"... or null","decision":"..."},"offer":{"title":"the service name","description":"one sentence about this specific activity at Kuriftu","price":0,"original_price":0,"discount_pct":0,"confidence":0}}`
+{"reasoning":{"profile":"...","service_match":"...","price_math":"...","history":null,"decision":"..."},"offer":{"title":"the service name","description":"one sentence about this specific activity at Kuriftu","price":0,"original_price":0,"discount_pct":0,"confidence":0}}`
 
   return prompt
 }
