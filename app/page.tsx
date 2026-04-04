@@ -1,19 +1,199 @@
-import { Button } from "@/components/ui/button"
+"use client"
 
-export default function Page() {
-  return (
-    <div className="flex min-h-svh p-6">
-      <div className="flex max-w-md min-w-0 flex-col gap-4 text-sm leading-loose">
-        <div>
-          <h1 className="font-medium">Project ready!</h1>
-          <p>You may now add components and start building.</p>
-          <p>We&apos;ve already added the button component for you.</p>
-          <Button className="mt-2">Button</Button>
+import React, { useMemo, useCallback } from "react"
+import Link from "next/link"
+import { useApp } from "@/lib/app-context"
+
+const GVS_HIGH = 65 as const
+const GVS_MID = 40 as const
+const PERCENT = 100 as const
+
+const CARD = "rounded-xl p-6 sm:p-7" as const
+const CARD_STYLE = {
+  background: "var(--lx-surface)",
+  border: "1px solid var(--lx-border)",
+  boxShadow: "var(--lx-shadow)",
+} as const
+const LABEL = "mb-2 text-xs font-medium uppercase tracking-widest" as const
+const LABEL_STYLE = { color: "var(--lx-text-muted)" } as const
+
+const DashboardPage = React.memo(
+  () => {
+    const { guests, allOffers, pastGuestDB } = useApp()
+
+    const inHouse = useMemo(
+      () => guests.filter((g) => g.status === "in-house"),
+      [guests]
+    )
+    const totalRevenue = useMemo(
+      () => guests.reduce((s, g) => s + g.total_spend, 0),
+      [guests]
+    )
+    const upsellRevenue = useMemo(
+      () => allOffers.filter((o) => o.accepted).reduce((s, o) => s + (o.price ?? 0), 0),
+      [allOffers]
+    )
+    const avgGvs = useMemo(
+      () => (inHouse.length ? Math.round(inHouse.reduce((s, g) => s + g.gvs, 0) / inHouse.length) : 0),
+      [inHouse]
+    )
+    const loyaltyCount = useMemo(
+      () => guests.filter((g) => g.loyalty !== "none").length,
+      [guests]
+    )
+    const acceptedCount = useMemo(
+      () => allOffers.filter((o) => o.accepted).length,
+      [allOffers]
+    )
+    const loyaltyPct = useMemo(
+      () => (guests.length ? Math.round((loyaltyCount / guests.length) * PERCENT) : 0),
+      [guests, loyaltyCount]
+    )
+
+    return (
+      <div className="flex flex-col gap-7">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className={`${CARD} sm:row-span-2`} style={CARD_STYLE}>
+            <div className={LABEL} style={LABEL_STYLE}>Total revenue</div>
+            <div
+              className="font-[family-name:var(--font-display)] text-5xl tracking-tight sm:text-[52px]"
+              style={{ color: "var(--lx-text)" }}
+            >
+              Br {totalRevenue.toLocaleString()}
+            </div>
+            <div className="mt-2 text-sm font-medium" style={{ color: "var(--lx-mint)" }}>
+              {inHouse.length} active guests
+            </div>
+            <div className="my-5 h-px" style={{ background: "var(--lx-border)" }} />
+            <div className={LABEL} style={LABEL_STYLE}>Upsell captured</div>
+            <div
+              className="font-[family-name:var(--font-display)] text-4xl tracking-tight"
+              style={{ color: "var(--lx-amber)" }}
+            >
+              Br {upsellRevenue}
+            </div>
+            <div className="mt-1.5 text-sm" style={{ color: "var(--lx-text-soft)" }}>
+              {acceptedCount} offers accepted
+            </div>
+          </div>
+
+          <div className={CARD} style={CARD_STYLE}>
+            <div className={LABEL} style={LABEL_STYLE}>Avg guest value</div>
+            <div className="flex items-baseline gap-2">
+              <span
+                className="font-[family-name:var(--font-display)] text-5xl tracking-tight"
+                style={{ color: "var(--lx-text)" }}
+              >
+                {avgGvs}
+              </span>
+              <span className="text-base" style={{ color: "var(--lx-text-muted)" }}>/ 100</span>
+            </div>
+          </div>
+
+          <div className={CARD} style={CARD_STYLE}>
+            <div className={LABEL} style={LABEL_STYLE}>Loyalty enrolled</div>
+            <div
+              className="font-[family-name:var(--font-display)] text-5xl tracking-tight"
+              style={{ color: "var(--lx-text)" }}
+            >
+              {loyaltyCount}
+            </div>
+            <div className="mt-1.5 text-sm" style={{ color: "var(--lx-text-soft)" }}>
+              {loyaltyPct}% of guests
+            </div>
+          </div>
+
+          <div className={`${CARD} sm:col-span-2`} style={CARD_STYLE}>
+            <div className={LABEL} style={LABEL_STYLE}>Quick action</div>
+            <div className="text-[15px] leading-relaxed" style={{ color: "var(--lx-text-soft)" }}>
+              {pastGuestDB.length} past guests in database. Try:{" "}
+              <Link
+                href="/checkin"
+                className="text-[15px] font-medium underline"
+                style={{ color: "var(--lx-lav)" }}
+              >
+                check in &quot;Sara&quot; or &quot;Meron&quot;
+              </Link>{" "}
+              as returning guests to see AI use their history.
+            </div>
+          </div>
         </div>
-        <div className="font-mono text-xs text-muted-foreground">
-          (Press <kbd>d</kbd> to toggle dark mode)
+
+        <div className="overflow-hidden rounded-xl" style={{ ...CARD_STYLE }}>
+          <div className="px-6 py-4" style={{ borderBottom: "1px solid var(--lx-border)" }}>
+            <div className={LABEL} style={{ ...LABEL_STYLE, marginBottom: 0 }}>
+              Active guests — click to view
+            </div>
+          </div>
+          {inHouse.map((g) => (
+            <Link
+              key={g.id}
+              href={`/guests/${g.id}`}
+              className="grid cursor-pointer grid-cols-[44px_1fr_auto] items-center gap-4 px-6 py-4 transition-colors hover:opacity-80"
+              style={{ borderBottom: "1px solid var(--lx-border)", textDecoration: "none", color: "var(--lx-text)" }}
+            >
+              <div
+                className="flex h-11 w-11 items-center justify-center rounded-xl font-[family-name:var(--font-display)] text-sm font-medium"
+                style={{
+                  background: g.gvs >= GVS_HIGH ? "var(--lx-mint-soft)" : g.gvs >= GVS_MID ? "var(--lx-amber-soft)" : "var(--lx-surface-alt)",
+                  color: g.gvs >= GVS_HIGH ? "var(--lx-mint-text)" : g.gvs >= GVS_MID ? "var(--lx-amber-text)" : "var(--lx-text-soft)",
+                }}
+              >
+                {g.gvs}
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2 text-[15px] font-medium">
+                  {g.name}
+                  <span
+                    className="rounded-full px-2 py-0.5 text-[10px] font-medium"
+                    style={{
+                      background: g.nationality === "Ethiopian" ? "var(--lx-mint-soft)" : "var(--lx-amber-soft)",
+                      color: g.nationality === "Ethiopian" ? "var(--lx-mint-text)" : "var(--lx-amber-text)",
+                    }}
+                  >
+                    {g.nationality === "Ethiopian" ? "Local" : "Foreign"}
+                  </span>
+                  {(g.past_visits?.length ?? 0) > 0 && (
+                    <span
+                      className="rounded-full px-3 py-1 text-[10px] font-medium uppercase tracking-wider"
+                      style={{ background: "var(--lx-lav-soft)", color: "var(--lx-lav-text)" }}
+                    >
+                      Visit #{(g.past_visits?.length ?? 0) + 1}
+                    </span>
+                  )}
+                </div>
+                <div className="mt-0.5 text-sm" style={{ color: "var(--lx-text-muted)" }}>
+                  {g.room} · {g.nationality} · {g.purpose}
+                </div>
+              </div>
+              <div className="text-right">
+                <div
+                  className="font-[family-name:var(--font-display)] text-lg"
+                  style={{ color: "var(--lx-mint-text)" }}
+                >
+                  Br {g.total_spend}
+                </div>
+                {g.loyalty !== "none" && (
+                  <span
+                    className="rounded-full px-3 py-1 text-[10px] font-medium uppercase tracking-wider"
+                    style={{
+                      background: g.loyalty === "gold" ? "var(--lx-mint-soft)" : "var(--lx-surface-alt)",
+                      color: g.loyalty === "gold" ? "var(--lx-mint-text)" : "var(--lx-text-soft)",
+                    }}
+                  >
+                    {g.loyalty}
+                  </span>
+                )}
+              </div>
+            </Link>
+          ))}
         </div>
       </div>
-    </div>
-  )
-}
+    )
+  },
+  () => true
+)
+
+DashboardPage.displayName = "DashboardPage"
+
+export default DashboardPage

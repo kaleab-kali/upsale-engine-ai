@@ -30,6 +30,13 @@ pnpm-debug.log*
 
 # env files
 .env*.local
+.env
+
+# claude/agents local config
+.claude/
+.agents/
+skills-lock.json
+.playwright-mcp/
 
 # typescript
 *.tsbuildinfo
