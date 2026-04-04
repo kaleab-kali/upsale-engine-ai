@@ -112,7 +112,7 @@ const DashboardPage = React.memo(
                 className="text-[15px] font-medium underline"
                 style={{ color: "var(--lx-lav)" }}
               >
-                check in &quot;Sara&quot; or &quot;Meron&quot;
+                check in &quot;Sara Masresha&quot; or &quot;Meron Alemu&quot;
               </Link>{" "}
               as returning guests to see AI use their history.
             </div>

@@ -60,7 +60,7 @@ interface AppState {
     purpose: string
     channel: string
   }) => Promise<string>
-  checkInReturning: (record: PastVisitRecord) => Promise<string>
+  checkInReturning: (record: PastVisitRecord, stay: { roomId: string; nights: number; purpose: string; channel: string }) => Promise<string>
   enrollLoyalty: (guestId: string) => void
   clearReasoning: () => void
   refreshFromDB: () => Promise<void>
@@ -534,9 +534,8 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   )
 
   const checkInReturning = useCallback(
-    async (record: PastVisitRecord) => {
-      const room = ROOMS[Math.floor(Math.random() * ROOMS.length)]
-      const nights = Math.floor(Math.random() * 4) + 2
+    async (record: PastVisitRecord, stay: { roomId: string; nights: number; purpose: string; channel: string }) => {
+      const room = ROOMS.find((r) => r.id === stay.roomId) ?? ROOMS[1]
 
       const guestBase = {
         id: "",
@@ -544,11 +543,11 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         nationality: record.nationality,
         room: room.name,
         rate: room.rate,
-        nights,
-        purpose: record.purpose,
-        channel: "Direct",
-        total_spend: room.rate * nights,
-        room_revenue: room.rate * nights,
+        nights: stay.nights,
+        purpose: stay.purpose,
+        channel: stay.channel,
+        total_spend: room.rate * stay.nights,
+        room_revenue: room.rate * stay.nights,
         ancillary: 0,
         gvs: 0,
         loyalty: record.loyalty as Guest["loyalty"],
