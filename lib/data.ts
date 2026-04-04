@@ -34,6 +34,10 @@ export const SERVICES: Service[] = [
   { id: "kayaking", name: "Lake Kayaking", price: 1500, department: "Activities" },
   { id: "fishing", name: "Lake Fishing Trip", price: 2000, department: "Activities" },
   { id: "bird-watching", name: "Bird Watching Tour", price: 1800, department: "Activities" },
+  { id: "poolside-cabana", name: "Poolside Cabana & Cocktails", price: 3500, department: "Bar & Lounge" },
+  { id: "bar-lounge", name: "Bar Lounge Evening (drinks + snacks)", price: 2500, department: "Bar & Lounge" },
+  { id: "live-music", name: "Live Traditional Music Night", price: 4000, department: "Entertainment" },
+  { id: "private-event", name: "Private Lakeside Event Setup", price: 8000, department: "Entertainment" },
   { id: "late-checkout", name: "Late Checkout", price: 2500, department: "Front Desk" },
   { id: "airport-shuttle", name: "Airport Shuttle (round trip)", price: 3500, department: "Transport" },
 ]
@@ -93,9 +97,9 @@ export const OFFER_BANK: Record<string, OfferTemplate> = {
       "Relaxing foot massage and steam room to recover from travel fatigue.",
   },
   celebrate: {
-    title: "Lakeside Celebration Dinner",
+    title: "Private Lakeside Event Setup",
     description:
-      "Private lakeside table with Ethiopian platter, local wine, and live traditional music.",
+      "Private lakeside party setup with drinks, live traditional music, and Ethiopian platter.",
   },
   business: {
     title: "Aromatherapy Wind-Down",

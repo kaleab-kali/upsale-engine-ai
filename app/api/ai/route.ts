@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 
-const GEMINI_MODEL = "gemini-2.5-flash" as const
+const GEMINI_MODEL = "gemini-3-flash-preview" as const
 const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models" as const
 const MAX_OUTPUT_TOKENS = 2000 as const
 const TEMPERATURE = 0.7 as const

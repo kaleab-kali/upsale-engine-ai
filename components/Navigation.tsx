@@ -11,6 +11,7 @@ const NAV_TABS = [
   { href: "/revenue", label: "Revenue" },
   { href: "/checkin", label: "Check In" },
   { href: "/guide", label: "Guide" },
+  { href: "/roadmap", label: "Roadmap" },
 ] as const
 
 const Navigation = React.memo(
