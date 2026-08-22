@@ -35,8 +35,14 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJxxxxxx
 Create the database in the Supabase SQL editor, in order:
 
 1. `docs/schema.sql` — tables + open RLS policies (demo mode)
-2. `docs/migrations/002-product-hardening.sql` — indexes + authenticated staff policies (enable when Supabase Auth is wired; until then keep schema.sql policies active)
+2. `docs/migrations/002-product-hardening.sql` — indexes + authenticated staff policies
 3. `docs/seed.sql` — demo data: 4 in-house guests, 3 returning guests (try checking in **Sara Masresha** or **Meron Alemu**)
+
+## Staff sign-in
+
+The app is gated behind Supabase Auth. Create staff accounts in **Supabase Dashboard > Authentication > Users > Add user** (auto-confirm on). Staff sign in with that email/password.
+
+When you're ready to lock production down, run `docs/migrations/003-enforce-auth.sql` to drop the open anon policies so only signed-in staff can read/write. Until then anon access remains open for local/demo use.
 
 ## Commands
 
