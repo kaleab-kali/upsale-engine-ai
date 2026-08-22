@@ -13,7 +13,7 @@ const TAB_RETURNING = "returning" as const
 const CheckInPage = React.memo(
   () => {
     const router = useRouter()
-    const { pastGuestDB, guests, occupancy, checkInNew, checkInReturning } = useApp()
+    const { pastGuestDB, guests, occupancy, checkInNew, checkInReturning, dbReady } = useApp()
 
     const [activeTab, setActiveTab] = useState<typeof TAB_NEW | typeof TAB_RETURNING>(TAB_NEW)
     const [isSubmitting, setIsSubmitting] = useState(false)
@@ -73,12 +73,14 @@ const CheckInPage = React.memo(
     )
 
     const handleNew = useCallback(async () => {
-      if (isSubmitting || !name.trim()) return
+      if (isSubmitting || !dbReady || !name.trim()) return
       setIsSubmitting(true)
       const id = await checkInNew({ name, nationality, roomId, nights, purpose, channel })
+      setIsSubmitting(false)
+      if (!id) return
       setName("")
       router.push(`/guests/${id}`)
-    }, [isSubmitting, name, nationality, roomId, nights, purpose, channel, checkInNew, router])
+    }, [isSubmitting, dbReady, name, nationality, roomId, nights, purpose, channel, checkInNew, router])
 
     const handleSelectReturning = useCallback((record: PastVisitRecord) => {
       setSelectedRecord(record)
@@ -86,7 +88,7 @@ const CheckInPage = React.memo(
     }, [])
 
     const handleReturnCheckIn = useCallback(async () => {
-      if (isSubmitting || !selectedRecord) return
+      if (isSubmitting || !dbReady || !selectedRecord) return
       setIsSubmitting(true)
       const id = await checkInReturning(selectedRecord, {
         roomId: retRoomId,
@@ -94,8 +96,10 @@ const CheckInPage = React.memo(
         purpose: retPurpose,
         channel: retChannel,
       })
+      setIsSubmitting(false)
+      if (!id) return
       router.push(`/guests/${id}`)
-    }, [isSubmitting, selectedRecord, retRoomId, retNights, retPurpose, retChannel, checkInReturning, router])
+    }, [isSubmitting, dbReady, selectedRecord, retRoomId, retNights, retPurpose, retChannel, checkInReturning, router])
 
     return (
       <div className="flex flex-col gap-7">

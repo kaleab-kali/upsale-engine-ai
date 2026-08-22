@@ -3,18 +3,31 @@
 import React, { useMemo } from "react"
 import Link from "next/link"
 import { useApp } from "@/lib/app-context"
+import { ListSkeleton } from "@/components/Skeletons"
 
 const GVS_HIGH = 65 as const
 const GVS_MID = 40 as const
 
 const GuestsListPage = React.memo(
   () => {
-    const { guests } = useApp()
+    const { guests, dbReady } = useApp()
 
     const inHouse = useMemo(
       () => guests.filter((g) => g.status === "in-house"),
       [guests]
     )
+
+    if (!dbReady) {
+      return (
+        <div className="flex flex-col gap-5">
+          <div
+            className="mb-1 h-7 w-56 animate-pulse rounded-lg"
+            style={{ background: "var(--lx-surface-alt)" }}
+          />
+          <ListSkeleton rows={5} />
+        </div>
+      )
+    }
 
     return (
       <div className="flex flex-col gap-5">
@@ -34,7 +47,21 @@ const GuestsListPage = React.memo(
           className="overflow-hidden rounded-xl"
           style={{ background: "var(--lx-surface)", border: "1px solid var(--lx-border)", boxShadow: "var(--lx-shadow)" }}
         >
-          {inHouse.map((g) => (
+          {inHouse.length === 0 ? (
+            <div className="flex flex-col items-center gap-3 px-5 py-12 text-center">
+              <div className="text-[15px]" style={{ color: "var(--lx-text-muted)" }}>
+                No guests are currently in-house.
+              </div>
+              <Link
+                href="/checkin"
+                className="cursor-pointer rounded-lg px-5 py-2.5 text-sm font-medium text-white"
+                style={{ background: "var(--lx-mint)", textDecoration: "none" }}
+              >
+                + Check In a Guest
+              </Link>
+            </div>
+          ) : (
+            inHouse.map((g) => (
             <Link
               key={g.id}
               href={`/guests/${g.id}`}
@@ -112,7 +139,8 @@ const GuestsListPage = React.memo(
                 </div>
               </div>
             </Link>
-          ))}
+            ))
+          )}
         </div>
       </div>
     )

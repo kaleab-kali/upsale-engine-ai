@@ -6,6 +6,7 @@ import { QueryProvider } from "@/components/QueryProvider"
 import { AppProvider } from "@/lib/app-context"
 import { Header } from "@/components/Header"
 import { Navigation } from "@/components/Navigation"
+import { ErrorBanner } from "@/components/ErrorBanner"
 import { CheckoutModal } from "@/components/CheckoutModal"
 import { cn } from "@/lib/utils"
 
@@ -56,6 +57,7 @@ export default function RootLayout({
           <AppProvider>
             <Header />
             <Navigation />
+            <ErrorBanner />
             <main className="mx-auto max-w-[1100px] px-5 py-6">
               {children}
             </main>

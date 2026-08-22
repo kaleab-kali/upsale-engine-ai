@@ -4,6 +4,7 @@ import React, { useMemo } from "react"
 import { useApp } from "@/lib/app-context"
 import { ROOMS } from "@/lib/data"
 import { calcPrice } from "@/lib/engine"
+import { PageSkeleton } from "@/components/Skeletons"
 import {
   BarChart,
   Bar,
@@ -27,7 +28,7 @@ const WEEKDAY_VARIANCE = [-4, -2, 3, 7, 12, 18, -5] as const
 
 const RevenuePage = React.memo(
   () => {
-    const { allOffers, occupancy, guests } = useApp()
+    const { allOffers, occupancy, guests, dbReady } = useApp()
 
     const inHouse = useMemo(
       () => guests.filter((g) => g.status === "in-house"),
@@ -96,6 +97,8 @@ const RevenuePage = React.memo(
       }
       return `Low occupancy (${occupancy}%). Activate discount pricing to fill rooms. Consider promotional offers for walk-ins.`
     }, [occupancy, avgRate, inHouse.length, totalRevenue])
+
+    if (!dbReady) return <PageSkeleton />
 
     return (
       <div className="flex flex-col gap-5">

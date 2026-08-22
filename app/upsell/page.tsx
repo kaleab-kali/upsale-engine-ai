@@ -1,9 +1,15 @@
 "use client"
 
 import React, { useState, useMemo, useCallback } from "react"
+import Link from "next/link"
 import { useApp } from "@/lib/app-context"
 import { TRIGGERS } from "@/lib/data"
 import type { Trigger } from "@/lib/types"
+
+const LANGUAGES = [
+  { id: "en", label: "EN" },
+  { id: "am", label: "አማ" },
+] as const
 
 const UpsellPage = React.memo(
   () => {
@@ -13,6 +19,9 @@ const UpsellPage = React.memo(
       reasoningStep,
       currentOffer,
       isAnalyzing,
+      dbReady,
+      language,
+      setLanguage,
       triggerAI,
       triggerCustomAI,
       acceptOffer,
@@ -73,25 +82,81 @@ const UpsellPage = React.memo(
       if (guest) declineOffer(guest.id)
     }, [guest, declineOffer])
 
+    if (!dbReady) {
+      return (
+        <div className="flex flex-col gap-5">
+          <div
+            className="mb-1 h-7 w-56 animate-pulse rounded-lg"
+            style={{ background: "var(--lx-surface-alt)" }}
+          />
+          <div
+            className="h-40 animate-pulse rounded-xl"
+            style={{ background: "var(--lx-surface)", border: "1px solid var(--lx-border)" }}
+          />
+        </div>
+      )
+    }
+
     return (
       <div className="flex flex-col gap-5">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <div
+              className="mb-1 font-[family-name:var(--font-display)] text-xl sm:text-2xl"
+              style={{ color: "var(--lx-text)" }}
+            >
+              AI Upsell Engine
+            </div>
+            <div className="text-[15px]" style={{ color: "var(--lx-text-soft)" }}>
+              Select a guest, describe the moment, watch the AI reason and generate an offer.
+            </div>
+          </div>
+          <div
+            className="flex overflow-hidden rounded-lg"
+            style={{ border: "1px solid var(--lx-border)" }}
+            role="group"
+            aria-label="AI output language"
+          >
+            {LANGUAGES.map((lang) => (
+              <button
+                key={lang.id}
+                onClick={() => setLanguage(lang.id)}
+                className="cursor-pointer px-3.5 py-2 text-xs font-medium transition-colors"
+                style={{
+                  background: language === lang.id ? "var(--lx-mint-soft)" : "transparent",
+                  color: language === lang.id ? "var(--lx-mint-text)" : "var(--lx-text-muted)",
+                  border: "none",
+                }}
+              >
+                {lang.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {inHouse.length === 0 ? (
+          <div
+            className="flex flex-col items-center gap-3 rounded-xl px-6 py-12 text-center"
+            style={{ background: "var(--lx-surface)", border: "1px solid var(--lx-border)" }}
+          >
+            <div className="text-[15px]" style={{ color: "var(--lx-text-muted)" }}>
+              No guests are currently in-house. Check in a guest to start generating offers.
+            </div>
+            <Link
+              href="/checkin"
+              className="cursor-pointer rounded-lg px-5 py-2.5 text-sm font-medium text-white"
+              style={{ background: "var(--lx-mint)", textDecoration: "none" }}
+            >
+              + Check In a Guest
+            </Link>
+          </div>
+        ) : (
+          <>
         {isAnalyzing && (
           <div className="overflow-hidden rounded-full" style={{ height: 3, background: "var(--lx-surface-alt)" }}>
             <div className="h-full animate-pulse rounded-full" style={{ width: "60%", background: "var(--lx-amber)", animationDuration: "1.5s" }} />
           </div>
         )}
-        <div>
-          <div
-            className="mb-1 font-[family-name:var(--font-display)] text-xl sm:text-2xl"
-            style={{ color: "var(--lx-text)" }}
-          >
-            AI Upsell Engine
-          </div>
-          <div className="text-[15px]" style={{ color: "var(--lx-text-soft)" }}>
-            Select a guest, describe the moment, watch the AI reason and generate an offer.
-          </div>
-        </div>
-
         <div
           className="rounded-xl p-5 sm:p-7"
           style={{ background: "var(--lx-surface)", border: "1px solid var(--lx-border)", boxShadow: "var(--lx-shadow)" }}
@@ -241,6 +306,14 @@ const UpsellPage = React.memo(
               >
                 AI Offer
               </span>
+              {reasoning?.source === "local" && (
+                <span
+                  className="ml-auto rounded-full px-2.5 py-1 text-[9px] uppercase tracking-[1.5px]"
+                  style={{ background: "var(--lx-surface-alt)", color: "var(--lx-text-muted)" }}
+                >
+                  offline engine
+                </span>
+              )}
             </div>
             <div
               className="mb-1 font-[family-name:var(--font-display)] text-xl sm:text-2xl"
@@ -291,6 +364,8 @@ const UpsellPage = React.memo(
               </button>
             </div>
           </div>
+        )}
+          </>
         )}
       </div>
     )
