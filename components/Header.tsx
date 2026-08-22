@@ -4,6 +4,7 @@ import React, { useCallback } from "react"
 import Link from "next/link"
 import { useTheme } from "next-themes"
 import { useApp } from "@/lib/app-context"
+import { useAuth } from "@/lib/auth-context"
 
 const SunIcon = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -31,6 +32,7 @@ const Header = React.memo(
   () => {
     const { theme, setTheme } = useTheme()
     const { occupancy, setOccupancy } = useApp()
+    const { session, signOut } = useAuth()
     const isDark = theme === "dark"
 
     const handleToggleTheme = useCallback(
@@ -43,6 +45,8 @@ const Header = React.memo(
         setOccupancy(+e.target.value),
       [setOccupancy]
     )
+
+    const handleSignOut = useCallback(() => signOut(), [signOut])
 
     return (
       <header
@@ -101,6 +105,32 @@ const Header = React.memo(
             >
               {isDark ? <SunIcon /> : <MoonIcon />}
             </button>
+
+            {session?.user?.email && (
+              <div
+                className="hidden items-center gap-2 text-xs lg:flex"
+                style={{ color: "var(--lx-text-muted)" }}
+                title={`Signed in as ${session.user.email}`}
+              >
+                <span
+                  className="max-w-[140px] truncate"
+                  style={{ color: "var(--lx-header-text)" }}
+                >
+                  {session.user.email}
+                </span>
+                <button
+                  onClick={handleSignOut}
+                  className="cursor-pointer rounded-lg px-3 py-1.5 text-[11px] font-medium transition-opacity hover:opacity-80"
+                  style={{
+                    background: "transparent",
+                    border: "1px solid var(--lx-border)",
+                    color: "var(--lx-text-muted)",
+                  }}
+                >
+                  Sign Out
+                </button>
+              </div>
+            )}
 
             <Link
               href="/checkin"
