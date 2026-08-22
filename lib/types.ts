@@ -91,6 +91,7 @@ export interface ReasoningStep {
 
 export interface ReasoningResult {
   steps: ReasoningStep[]
+  source?: "ai" | "local"
   offer: {
     title: string
     description: string
@@ -101,6 +102,8 @@ export interface ReasoningResult {
     trigger_id: string
   }
 }
+
+export type Language = "en" | "am"
 
 export interface ReasoningChain {
   profile: string
