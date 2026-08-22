@@ -15,6 +15,7 @@ import type {
   PastVisitRecord,
   AllOfferRecord,
   ReasoningResult,
+  ReasoningStep,
   Trigger,
 } from "@/lib/types"
 import { SERVICES } from "@/lib/data"
@@ -42,6 +43,7 @@ interface AppState {
   occupancy: number
   reasoning: ReasoningResult | null
   reasoningStep: number
+  streamedSteps: ReasoningStep[]
   currentOffer: ReasoningResult["offer"] | null
   isAnalyzing: boolean
   checkInOpen: boolean
@@ -92,6 +94,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   const [occupancy, setOccupancy] = useState(68)
   const [reasoning, setReasoning] = useState<ReasoningResult | null>(null)
   const [reasoningStep, setReasoningStep] = useState(-1)
+  const [streamedSteps, setStreamedSteps] = useState<ReasoningStep[]>([])
   const [currentOffer, setCurrentOffer] = useState<ReasoningResult["offer"] | null>(null)
   const [isAnalyzing, setIsAnalyzing] = useState(false)
   const [checkInOpen, setCheckInOpen] = useState(false)
@@ -233,14 +236,19 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
   const runAiRequest = useCallback(
     async (
-      guest: Guest,
       prompt: string,
       triggerId: string,
       localFallback: ReasoningResult
     ) => {
-      const aiCall = await callGemini(prompt, triggerId)
+      const aiCall = await callGemini(prompt, triggerId, setStreamedSteps)
       if (aiCall.result) {
-        animateReasoning(aiCall.result)
+        setStreamedSteps([])
+        setReasoning(aiCall.result)
+        setReasoningStep(aiCall.result.steps.length - 1)
+        registerTimer(() => {
+          setCurrentOffer(aiCall.result!.offer)
+          setIsAnalyzing(false)
+        }, STEP_DELAY_MS)
         return
       }
       if (aiCall.error && !aiCall.error.includes("No API key")) {
@@ -248,7 +256,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       }
       animateReasoning(localFallback)
     },
-    [animateReasoning]
+    [animateReasoning, registerTimer]
   )
 
   const bumpOffersMade = useCallback(
@@ -271,20 +279,22 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       const guest = guests.find((g) => g.id === guestId)
       if (!guest) return
 
+      clearTimers()
       setIsAnalyzing(true)
       setReasoning(null)
+      setReasoningStep(-1)
+      setStreamedSteps([])
       setCurrentOffer(null)
       bumpOffersMade(guestId)
 
       const prompt = buildPrompt(guest, trigger, occupancy, language)
       await runAiRequest(
-        guest,
         prompt,
         trigger.id,
         { ...buildLocalReasoning(guest, trigger, occupancy), source: "local" }
       )
     },
-    [guests, occupancy, language, bumpOffersMade, runAiRequest]
+    [guests, occupancy, language, bumpOffersMade, runAiRequest, clearTimers]
   )
 
   const triggerCustomAI = useCallback(
@@ -292,20 +302,22 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       const guest = guests.find((g) => g.id === guestId)
       if (!guest) return
 
+      clearTimers()
       setIsAnalyzing(true)
       setReasoning(null)
+      setReasoningStep(-1)
+      setStreamedSteps([])
       setCurrentOffer(null)
       bumpOffersMade(guestId)
 
       const prompt = buildCustomPrompt(guest, message, occupancy, language)
       await runAiRequest(
-        guest,
         prompt,
         "custom",
         { ...buildCustomLocalReasoning(guest, message, occupancy), source: "local" }
       )
     },
-    [guests, occupancy, language, bumpOffersMade, runAiRequest]
+    [guests, occupancy, language, bumpOffersMade, runAiRequest, clearTimers]
   )
 
   const acceptOffer = useCallback(
@@ -571,6 +583,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     clearTimers()
     setReasoning(null)
     setReasoningStep(-1)
+    setStreamedSteps([])
     setCurrentOffer(null)
     setIsAnalyzing(false)
   }, [clearTimers])
@@ -586,6 +599,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         occupancy,
         reasoning,
         reasoningStep,
+        streamedSteps,
         currentOffer,
         isAnalyzing,
         checkInOpen,
