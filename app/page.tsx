@@ -4,6 +4,7 @@ import React, { useMemo } from "react"
 import Link from "next/link"
 import { useApp } from "@/lib/app-context"
 import { PageSkeleton } from "@/components/Skeletons"
+import { useCountUp } from "@/hooks/useCountUp"
 
 const GVS_HIGH = 65 as const
 const GVS_MID = 40 as const
@@ -51,18 +52,22 @@ const DashboardPage = React.memo(
       [guests, loyaltyCount]
     )
 
+    const animatedTotal = useCountUp(totalRevenue)
+    const animatedUpsell = useCountUp(upsellRevenue)
+    const animatedAvgGvs = useCountUp(avgGvs)
+
     if (!dbReady) return <PageSkeleton />
 
     return (
       <div className="flex flex-col gap-7">
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          <div className={`${CARD} sm:row-span-2`} style={CARD_STYLE}>
+          <div className={`${CARD} card-hover sm:row-span-2`} style={CARD_STYLE}>
             <div className={LABEL} style={LABEL_STYLE}>Total revenue</div>
             <div
               className="font-[family-name:var(--font-display)] text-5xl tracking-tight sm:text-[52px]"
               style={{ color: "var(--lx-text)" }}
             >
-              Br {totalRevenue.toLocaleString()}
+              Br {animatedTotal.toLocaleString()}
             </div>
             <div className="mt-2 text-sm font-medium" style={{ color: "var(--lx-mint)" }}>
               {inHouse.length} active guests
@@ -73,27 +78,27 @@ const DashboardPage = React.memo(
               className="font-[family-name:var(--font-display)] text-4xl tracking-tight"
               style={{ color: "var(--lx-amber)" }}
             >
-              Br {upsellRevenue}
+              Br {animatedUpsell}
             </div>
             <div className="mt-1.5 text-sm" style={{ color: "var(--lx-text-soft)" }}>
               {acceptedCount} offers accepted
             </div>
           </div>
 
-          <div className={CARD} style={CARD_STYLE}>
+          <div className={`${CARD} card-hover`} style={CARD_STYLE}>
             <div className={LABEL} style={LABEL_STYLE}>Avg guest value</div>
             <div className="flex items-baseline gap-2">
               <span
                 className="font-[family-name:var(--font-display)] text-5xl tracking-tight"
                 style={{ color: "var(--lx-text)" }}
               >
-                {avgGvs}
+                {animatedAvgGvs}
               </span>
               <span className="text-base" style={{ color: "var(--lx-text-muted)" }}>/ 100</span>
             </div>
           </div>
 
-          <div className={CARD} style={CARD_STYLE}>
+          <div className={`${CARD} card-hover`} style={CARD_STYLE}>
             <div className={LABEL} style={LABEL_STYLE}>Loyalty enrolled</div>
             <div
               className="font-[family-name:var(--font-display)] text-5xl tracking-tight"
@@ -106,7 +111,7 @@ const DashboardPage = React.memo(
             </div>
           </div>
 
-          <div className={`${CARD} sm:col-span-2`} style={CARD_STYLE}>
+          <div className={`${CARD} card-hover sm:col-span-2`} style={CARD_STYLE}>
             <div className={LABEL} style={LABEL_STYLE}>Quick action</div>
             {pastGuestDB.length > 0 ? (
               <div className="text-[15px] leading-relaxed" style={{ color: "var(--lx-text-soft)" }}>

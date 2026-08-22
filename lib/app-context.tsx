@@ -23,6 +23,7 @@ import { calcGVS, buildLocalReasoning, buildCustomLocalReasoning, getLoyaltyTier
 import { buildPrompt, buildCustomPrompt } from "@/lib/ai-prompt"
 import { callGemini } from "@/lib/ai-client"
 import { buildNewGuest, buildReturningGuest } from "@/lib/guest-factory"
+import { useToast } from "@/lib/toast-context"
 import * as db from "@/lib/supabase-db"
 
 const STEP_DELAY_MS = 550 as const
@@ -88,6 +89,7 @@ export const useApp = (): AppState => {
 }
 
 export const AppProvider = ({ children }: { children: ReactNode }) => {
+  const { toast } = useToast()
   const [guests, setGuests] = useState<Guest[]>([])
   const [pastGuestDB, setPastGuestDB] = useState<PastVisitRecord[]>([])
   const [allOffers, setAllOffers] = useState<AllOfferRecord[]>([])
@@ -396,11 +398,13 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         },
       ])
 
+      toast(`Offer accepted — Br ${offerPrice} captured for ${guest.name}`)
+
       setCurrentOffer(null)
       setReasoning(null)
       setReasoningStep(-1)
     },
-    [currentOffer, guests]
+    [currentOffer, guests, toast]
   )
 
   const declineOffer = useCallback(
@@ -455,11 +459,13 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         },
       ])
 
+      toast(`Offer declined — AI will avoid re-offering ${currentOffer.title}`, "info")
+
       setCurrentOffer(null)
       setReasoning(null)
       setReasoningStep(-1)
     },
-    [currentOffer, guests]
+    [currentOffer, guests, toast]
   )
 
   const processCheckout = useCallback(
@@ -478,6 +484,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
           : 0
 
       setCheckoutGuest({ ...guest, finalGvs, tier, ltv, ancPct })
+      toast(`${guest.name} checked out — ${tier} tier, GVS ${finalGvs}`)
 
       const visitSnapshot = {
         nights: guest.nights,
@@ -523,7 +530,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       const visitsResult = await db.fetchPastVisits()
       if (visitsResult.data) setPastGuestDB(visitsResult.data)
     },
-    [guests]
+    [guests, toast]
   )
 
   const createGuestRecord = useCallback(
@@ -548,16 +555,26 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       nights: number
       purpose: string
       channel: string
-    }) => createGuestRecord(buildNewGuest(data)),
-    [createGuestRecord]
+    }) => {
+      const id = await createGuestRecord(buildNewGuest(data))
+      if (id) toast(`${data.name || "New guest"} checked in`)
+      return id
+    },
+    [createGuestRecord, toast]
   )
 
   const checkInReturning = useCallback(
     async (
       record: PastVisitRecord,
       stay: { roomId: string; nights: number; purpose: string; channel: string }
-    ) => createGuestRecord(buildReturningGuest(record, stay)),
-    [createGuestRecord]
+    ) => {
+      const id = await createGuestRecord(buildReturningGuest(record, stay))
+      if (id) {
+        toast(`Welcome back ${record.guest_name} — visit #${(record.past_visits?.length ?? 0) + 1}`)
+      }
+      return id
+    },
+    [createGuestRecord, toast]
   )
 
   const enrollLoyalty = useCallback(
@@ -575,8 +592,9 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       setGuests((prev) =>
         prev.map((g) => (g.id === guestId ? { ...g, loyalty: tier } : g))
       )
+      toast(`${guest.name} enrolled in loyalty (${tier} tier)`)
     },
-    [guests]
+    [guests, toast]
   )
 
   const clearReasoning = useCallback(() => {

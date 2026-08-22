@@ -5,6 +5,7 @@ import { ThemeProvider } from "@/components/theme-provider"
 import { QueryProvider } from "@/components/QueryProvider"
 import { AuthProvider } from "@/lib/auth-context"
 import { AuthGate } from "@/components/AuthGate"
+import { ToastProvider } from "@/lib/toast-context"
 import { AppProvider } from "@/lib/app-context"
 import { Header } from "@/components/Header"
 import { Navigation } from "@/components/Navigation"
@@ -58,15 +59,17 @@ export default function RootLayout({
           <QueryProvider>
           <AuthProvider>
             <AuthGate>
-              <AppProvider>
-                <Header />
-                <Navigation />
-                <ErrorBanner />
-                <main className="mx-auto max-w-[1100px] px-5 py-6">
-                  {children}
-                </main>
-                <CheckoutModal />
-              </AppProvider>
+              <ToastProvider>
+                <AppProvider>
+                  <Header />
+                  <Navigation />
+                  <ErrorBanner />
+                  <main className="mx-auto max-w-[1100px] px-5 py-6">
+                    {children}
+                  </main>
+                  <CheckoutModal />
+                </AppProvider>
+              </ToastProvider>
             </AuthGate>
           </AuthProvider>
           </QueryProvider>
