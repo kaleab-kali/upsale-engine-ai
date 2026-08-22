@@ -3,6 +3,8 @@ import { Geist, Geist_Mono, Nunito_Sans, Playfair_Display } from "next/font/goog
 import "./globals.css"
 import { ThemeProvider } from "@/components/theme-provider"
 import { QueryProvider } from "@/components/QueryProvider"
+import { AuthProvider } from "@/lib/auth-context"
+import { AuthGate } from "@/components/AuthGate"
 import { AppProvider } from "@/lib/app-context"
 import { Header } from "@/components/Header"
 import { Navigation } from "@/components/Navigation"
@@ -54,15 +56,19 @@ export default function RootLayout({
       <body>
         <ThemeProvider>
           <QueryProvider>
-          <AppProvider>
-            <Header />
-            <Navigation />
-            <ErrorBanner />
-            <main className="mx-auto max-w-[1100px] px-5 py-6">
-              {children}
-            </main>
-            <CheckoutModal />
-          </AppProvider>
+          <AuthProvider>
+            <AuthGate>
+              <AppProvider>
+                <Header />
+                <Navigation />
+                <ErrorBanner />
+                <main className="mx-auto max-w-[1100px] px-5 py-6">
+                  {children}
+                </main>
+                <CheckoutModal />
+              </AppProvider>
+            </AuthGate>
+          </AuthProvider>
           </QueryProvider>
         </ThemeProvider>
       </body>
