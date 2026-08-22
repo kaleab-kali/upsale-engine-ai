@@ -1,11 +1,17 @@
 "use client"
 
+import React from "react"
 import { useRouter } from "next/navigation"
 import { useApp } from "@/lib/app-context"
 
-export function CheckoutModal() {
+const CheckoutModal = React.memo(function CheckoutModal() {
   const router = useRouter()
   const { checkoutGuest, setCheckoutGuest } = useApp()
+
+  const close = React.useCallback(() => {
+    setCheckoutGuest(null)
+    router.push("/")
+  }, [setCheckoutGuest, router])
 
   if (!checkoutGuest) return null
 
@@ -13,26 +19,51 @@ export function CheckoutModal() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center"
-      style={{ background: "rgba(0,0,0,0.5)" }}
+      className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ background: "rgba(0,0,0,0.55)", backdropFilter: "blur(4px)" }}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Checkout summary for ${g.name}`}
     >
       <div
-        className="w-full max-w-md rounded-xl p-8 text-center"
+        className="animate-modal-in relative w-full max-w-md rounded-xl p-8 text-center"
         style={{
           background: "var(--lx-surface)",
           border: "1px solid var(--lx-border)",
+          boxShadow: "var(--lx-shadow)",
         }}
       >
+        <button
+          onClick={close}
+          aria-label="Close"
+          className="pressable absolute right-3 top-3 flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-sm"
+          style={{ background: "transparent", border: "none", color: "var(--lx-text-muted)" }}
+        >
+          ✕
+        </button>
+
         <div
-          className="mb-6 font-[family-name:var(--font-display)] text-[22px]"
+          className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full"
+          style={{ background: "var(--lx-mint-soft)" }}
+        >
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--lx-mint-text)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M20 6L9 17l-5-5" />
+          </svg>
+        </div>
+
+        <div
+          className="mb-1 font-[family-name:var(--font-display)] text-[22px]"
           style={{ color: "var(--lx-text)" }}
         >
           {g.name}
         </div>
+        <div className="mb-6 text-xs uppercase tracking-[2px]" style={{ color: "var(--lx-text-muted)" }}>
+          Stay complete
+        </div>
 
         <div className="mb-6 grid grid-cols-2 gap-3">
           <div
-            className="rounded-xl p-4"
+            className="rounded-xl p-4 card-hover"
             style={{ background: "var(--lx-mint-soft)" }}
           >
             <div
@@ -49,7 +80,7 @@ export function CheckoutModal() {
             </div>
           </div>
           <div
-            className="rounded-xl p-4"
+            className="rounded-xl p-4 card-hover capitalize"
             style={{ background: "var(--lx-amber-soft)" }}
           >
             <div
@@ -59,7 +90,7 @@ export function CheckoutModal() {
               Loyalty Tier
             </div>
             <div
-              className="font-[family-name:var(--font-display)] text-4xl capitalize"
+              className="font-[family-name:var(--font-display)] text-4xl"
               style={{ color: "var(--lx-amber-text)" }}
             >
               {g.tier}
@@ -68,7 +99,7 @@ export function CheckoutModal() {
         </div>
 
         <div
-          className="mb-6 rounded-lg p-4"
+          className="mb-6 rounded-lg p-4 text-left"
           style={{
             background: "var(--lx-surface-alt)",
           }}
@@ -81,7 +112,7 @@ export function CheckoutModal() {
               className="font-[family-name:var(--font-display)]"
               style={{ color: "var(--lx-text)" }}
             >
-              Br {g.total_spend}
+              Br {g.total_spend.toLocaleString()}
             </span>
           </div>
           <div className="flex justify-between py-1.5 text-[13px]">
@@ -89,7 +120,7 @@ export function CheckoutModal() {
               Room revenue
             </span>
             <span style={{ color: "var(--lx-text)" }}>
-              Br {g.room_revenue}
+              Br {g.room_revenue.toLocaleString()}
             </span>
           </div>
           <div className="flex justify-between py-1.5 text-[13px]">
@@ -112,7 +143,7 @@ export function CheckoutModal() {
               className="font-[family-name:var(--font-display)] text-lg"
               style={{ color: "var(--lx-mint-text)" }}
             >
-              Br {g.ltv}
+              Br {g.ltv.toLocaleString()}
             </span>
           </div>
         </div>
@@ -125,11 +156,8 @@ export function CheckoutModal() {
         </div>
 
         <button
-          onClick={() => {
-            setCheckoutGuest(null)
-            router.push("/")
-          }}
-          className="w-full cursor-pointer rounded-lg py-3 text-sm font-medium text-white"
+          onClick={close}
+          className="pressable w-full cursor-pointer rounded-lg py-3 text-sm font-medium text-white"
           style={{
             background: "var(--lx-header-bg)",
             border: "none",
@@ -140,4 +168,6 @@ export function CheckoutModal() {
       </div>
     </div>
   )
-}
+})
+
+export { CheckoutModal }

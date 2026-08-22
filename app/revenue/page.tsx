@@ -2,7 +2,7 @@
 
 import React, { useMemo } from "react"
 import { useApp } from "@/lib/app-context"
-import { ROOMS } from "@/lib/data"
+import { ROOMS, TRIGGERS } from "@/lib/data"
 import { calcPrice } from "@/lib/engine"
 import { PageSkeleton } from "@/components/Skeletons"
 import {
@@ -78,6 +78,27 @@ const RevenuePage = React.memo(
       () => ROOMS.map((room) => ({ ...room, priced: calcPrice(room.rate, occupancy) })),
       [occupancy]
     )
+
+    const triggerStats = useMemo(() => {
+      const byTrigger = new Map<string, { made: number; accepted: number }>()
+      for (const offer of allOffers) {
+        if (offer.trigger_id === "custom") continue
+        const entry = byTrigger.get(offer.trigger_id) ?? { made: 0, accepted: 0 }
+        entry.made++
+        if (offer.accepted) entry.accepted++
+        byTrigger.set(offer.trigger_id, entry)
+      }
+      return TRIGGERS.filter((t) => byTrigger.has(t.id)).map((t) => {
+        const stats = byTrigger.get(t.id)!
+        return {
+          id: t.id,
+          label: t.label,
+          made: stats.made,
+          accepted: stats.accepted,
+          rate: Math.round((stats.accepted / stats.made) * PERCENT),
+        }
+      })
+    }, [allOffers])
 
     const stats = useMemo(
       () => [
@@ -235,6 +256,46 @@ const RevenuePage = React.memo(
             </div>
           </div>
         </div>
+
+        {triggerStats.length > 0 && (
+          <div
+            className="rounded-xl p-5 sm:p-7"
+            style={{ background: "var(--lx-surface)", border: "1px solid var(--lx-border)", boxShadow: "var(--lx-shadow)" }}
+          >
+            <div
+              className="mb-4 text-[10px] uppercase tracking-[3px]"
+              style={{ color: "var(--lx-text-muted)" }}
+            >
+              Offer acceptance by trigger
+            </div>
+            <div className="flex flex-col gap-3">
+              {triggerStats.map((t) => (
+                <div key={t.id} className="flex items-center gap-3">
+                  <div className="w-40 shrink-0 truncate text-xs" style={{ color: "var(--lx-text)" }} title={t.label}>
+                    {t.label}
+                  </div>
+                  <div
+                    className="h-2.5 flex-1 overflow-hidden rounded-full"
+                    style={{ background: "var(--lx-surface-alt)" }}
+                  >
+                    <div
+                      className="h-full rounded-full"
+                      style={{
+                        width: `${Math.max(t.rate, 4)}%`,
+                        background:
+                          t.rate >= 60 ? "var(--lx-mint)" : t.rate >= 35 ? "var(--lx-amber)" : "var(--lx-coral)",
+                        transition: "width 0.6s ease",
+                      }}
+                    />
+                  </div>
+                  <div className="w-20 shrink-0 text-right text-[11px]" style={{ color: "var(--lx-text-muted)" }}>
+                    {t.accepted}/{t.made} · {t.rate}%
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div
           className="overflow-hidden rounded-xl"
