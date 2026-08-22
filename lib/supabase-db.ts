@@ -1,76 +1,132 @@
 import { supabase } from "@/lib/supabase"
 import type { Guest, PastVisitRecord } from "@/lib/types"
 
-export const fetchGuests = async (): Promise<Guest[]> => {
-  const { data: rows } = await supabase
-    .from("guests")
-    .select("*")
-    .order("created_at", { ascending: false })
+export interface DbResult<T> {
+  data: T | null
+  error: string | null
+}
 
-  if (!rows) return []
+const toError = (message: string | null | undefined): string | null => message ?? null
 
-  const guests: Guest[] = []
+interface GuestRow {
+  id: string
+  name: string
+  nationality: string
+  room: string
+  rate: number
+  nights: number
+  purpose: string
+  channel: string
+  total_spend: number
+  room_revenue: number
+  ancillary: number
+  gvs: number
+  loyalty: string
+  status: string
+  offers_made: number
+  offers_accepted: number
+}
 
-  for (const row of rows) {
-    const { data: services } = await supabase
-      .from("guest_services")
+interface ServiceRow {
+  guest_id: string
+  service_name: string
+  price: number
+  created_at: string
+}
+
+interface OfferRow {
+  guest_id: string
+  title: string
+  price: number
+  accepted: boolean
+  trigger_type: string
+}
+
+interface VisitRow {
+  guest_name: string
+  visit_data: Guest["past_visits"][0]
+}
+
+export const fetchGuests = async (): Promise<DbResult<Guest[]>> => {
+  const [guestsRes, servicesRes, offersRes, visitsRes] = await Promise.all([
+    supabase.from("guests").select("*").order("created_at", { ascending: false }),
+    supabase.from("guest_services")
       .select("*")
-      .eq("guest_id", row.id)
-      .order("created_at", { ascending: true })
+      .order("created_at", { ascending: true }),
+    supabase.from("offers").select("*").order("created_at", { ascending: true }),
+    supabase.from("past_visits")
+      .select("guest_name, visit_data")
+      .order("created_at", { ascending: true }),
+  ])
 
-    const { data: offers } = await supabase
-      .from("offers")
-      .select("*")
-      .eq("guest_id", row.id)
-      .order("created_at", { ascending: true })
+  const error =
+    toError(guestsRes.error?.message) ??
+    toError(servicesRes.error?.message) ??
+    toError(offersRes.error?.message) ??
+    toError(visitsRes.error?.message)
+  if (error || !guestsRes.data) return { data: null, error }
 
-    const { data: pastVisits } = await supabase
-      .from("past_visits")
-      .select("*")
-      .eq("guest_name", row.name)
-      .order("created_at", { ascending: true })
-
-    guests.push({
-      id: row.id,
-      name: row.name,
-      nationality: row.nationality,
-      room: row.room,
-      rate: row.rate,
-      nights: row.nights,
-      purpose: row.purpose,
-      channel: row.channel,
-      total_spend: row.total_spend,
-      room_revenue: row.room_revenue,
-      ancillary: row.ancillary,
-      gvs: row.gvs,
-      loyalty: row.loyalty,
-      status: row.status === "in-house" ? "in-house" : "checked-out",
-      offers_made: row.offers_made,
-      offers_accepted: row.offers_accepted,
-      services: (services ?? []).map((s) => ({
-        name: s.service_name,
-        price: s.price,
-        time: new Date(s.created_at).toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit",
-        }),
-      })),
-      offers: (offers ?? []).map((o) => ({
-        title: o.title,
-        price: o.price,
-        accepted: o.accepted,
-        trigger_id: o.trigger_type,
-      })),
-      past_visits: (pastVisits ?? []).map((pv) => pv.visit_data),
-    })
+  const servicesByGuest = new Map<string, ServiceRow[]>()
+  for (const row of (servicesRes.data ?? []) as ServiceRow[]) {
+    const list = servicesByGuest.get(row.guest_id) ?? []
+    list.push(row)
+    servicesByGuest.set(row.guest_id, list)
   }
 
-  return guests
+  const offersByGuest = new Map<string, OfferRow[]>()
+  for (const row of (offersRes.data ?? []) as OfferRow[]) {
+    const list = offersByGuest.get(row.guest_id) ?? []
+    list.push(row)
+    offersByGuest.set(row.guest_id, list)
+  }
+
+  const visitsByName = new Map<string, VisitRow["visit_data"][]>()
+  for (const row of (visitsRes.data ?? []) as VisitRow[]) {
+    const list = visitsByName.get(row.guest_name) ?? []
+    list.push(row.visit_data)
+    visitsByName.set(row.guest_name, list)
+  }
+
+  const guests: Guest[] = (guestsRes.data as GuestRow[]).map((row) => ({
+    id: row.id,
+    name: row.name,
+    nationality: row.nationality,
+    room: row.room,
+    rate: row.rate,
+    nights: row.nights,
+    purpose: row.purpose,
+    channel: row.channel,
+    total_spend: row.total_spend,
+    room_revenue: row.room_revenue,
+    ancillary: row.ancillary,
+    gvs: row.gvs,
+    loyalty: row.loyalty as Guest["loyalty"],
+    status: row.status === "in-house" ? "in-house" : "checked-out",
+    offers_made: row.offers_made,
+    offers_accepted: row.offers_accepted,
+    services: (servicesByGuest.get(row.id) ?? []).map((s) => ({
+      name: s.service_name,
+      price: s.price,
+      time: new Date(s.created_at).toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+    })),
+    offers: (offersByGuest.get(row.id) ?? []).map((o) => ({
+      title: o.title,
+      price: o.price,
+      accepted: o.accepted,
+      trigger_id: o.trigger_type,
+    })),
+    past_visits: visitsByName.get(row.name) ?? [],
+  }))
+
+  return { data: guests, error: null }
 }
 
 export const insertGuest = async (
   guest: Omit<Guest, "services" | "offers" | "past_visits">
-): Promise<string | null> => {
+): Promise<DbResult<string>> => {
   const { data, error } = await supabase
     .from("guests")
     .insert({
@@ -93,15 +149,18 @@ export const insertGuest = async (
     .select("id")
     .single()
 
-  if (error || !data) return null
-  return data.id
+  if (error || !data) {
+    return { data: null, error: error?.message ?? "Failed to create guest" }
+  }
+  return { data: data.id as string, error: null }
 }
 
 export const updateGuest = async (
   id: string,
   updates: Record<string, unknown>
-): Promise<void> => {
-  await supabase.from("guests").update(updates).eq("id", id)
+): Promise<DbResult<null>> => {
+  const { error } = await supabase.from("guests").update(updates).eq("id", id)
+  return { data: null, error: toError(error?.message) }
 }
 
 export const insertService = async (
@@ -109,42 +168,47 @@ export const insertService = async (
   serviceName: string,
   department: string,
   price: number
-): Promise<void> => {
-  await supabase.from("guest_services").insert({
+): Promise<DbResult<null>> => {
+  const { error } = await supabase.from("guest_services").insert({
     guest_id: guestId,
     service_name: serviceName,
     department,
     price,
   })
+  return { data: null, error: toError(error?.message) }
+}
+
+export interface OfferInsert {
+  title: string
+  description: string
+  price: number
+  original_price: number
+  discount_pct: number
+  confidence: number
+  trigger_type: string
+  accepted: boolean
+  reasoning: Record<string, string | null>
 }
 
 export const insertOffer = async (
   guestId: string,
-  offer: {
-    title: string
-    description: string
-    price: number
-    original_price: number
-    discount_pct: number
-    confidence: number
-    trigger_type: string
-    accepted: boolean
-    reasoning: Record<string, string | null>
-  }
-): Promise<void> => {
-  await supabase.from("offers").insert({
+  offer: OfferInsert
+): Promise<DbResult<null>> => {
+  const { error } = await supabase.from("offers").insert({
     guest_id: guestId,
     ...offer,
   })
+  return { data: null, error: toError(error?.message) }
 }
 
-export const fetchPastVisits = async (): Promise<PastVisitRecord[]> => {
-  const { data } = await supabase
+export const fetchPastVisits = async (): Promise<DbResult<PastVisitRecord[]>> => {
+  const { data, error } = await supabase
     .from("past_visits")
     .select("*")
     .order("created_at", { ascending: true })
 
-  if (!data) return []
+  if (error) return { data: null, error: error.message }
+  if (!data) return { data: [], error: null }
 
   const grouped: Record<string, PastVisitRecord> = {}
 
@@ -167,7 +231,15 @@ export const fetchPastVisits = async (): Promise<PastVisitRecord[]> => {
     grouped[row.guest_name].gvs = row.gvs ?? 0
   }
 
-  return Object.values(grouped)
+  return { data: Object.values(grouped), error: null }
+}
+
+export interface PastVisitInsert {
+  nights: number
+  room: string
+  spend: number
+  services: string[]
+  offers: { title: string; accepted: boolean }[]
 }
 
 export const insertPastVisit = async (
@@ -176,15 +248,9 @@ export const insertPastVisit = async (
   purpose: string,
   loyalty: string,
   gvs: number,
-  visitData: {
-    nights: number
-    room: string
-    spend: number
-    services: string[]
-    offers: { title: string; accepted: boolean }[]
-  }
-): Promise<void> => {
-  await supabase.from("past_visits").insert({
+  visitData: PastVisitInsert
+): Promise<DbResult<null>> => {
+  const { error } = await supabase.from("past_visits").insert({
     guest_name: guestName,
     nationality,
     purpose,
@@ -192,4 +258,5 @@ export const insertPastVisit = async (
     gvs,
     visit_data: visitData,
   })
+  return { data: null, error: toError(error?.message) }
 }

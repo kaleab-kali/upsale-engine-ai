@@ -1,6 +1,5 @@
-import type { Guest, PastVisit } from "@/lib/types"
+import type { Guest, Language, PastVisit, Trigger } from "@/lib/types"
 import { SERVICES } from "@/lib/data"
-import type { Trigger } from "@/lib/types"
 
 const SERVICE_CATALOG = SERVICES.map(
   (s) => `- ${s.name} (${s.department}): Br ${s.price}`
@@ -12,76 +11,57 @@ Amenities: Spa & Wellness Centre, lakeside restaurant, swimming pool, private ve
 Activities: Boat trips to island monasteries, kayaking, fishing, bird watching, Blue Nile Falls excursions.
 Cultural: Ethiopian buna coffee ceremony, traditional cuisine, handcraft exhibitions.` as const
 
-export const buildPrompt = (
-  guest: Guest,
-  trigger: Trigger,
-  occupancy: number
-): string => {
-  const pastVisits = guest.past_visits ?? []
-  const visitNum = pastVisits.length + 1
-  const isReturning = pastVisits.length > 0
+const PRICING_RULES =
+  "<40% = -30%, 40-55% = -20%, 55-75% = -10%, 75-85% = standard, >85% = +15%" as const
 
-  let prompt = `You are LUXAI, an AI upsell assistant for Kuriftu Resort staff at Lake Tana, Bahir Dar.
-Currency: Ethiopian Birr (Br). All prices in Br.
+const JSON_CONTRACT = `{"reasoning":{"profile":"...","service_match":"...","price_math":"...","history":null,"decision":"..."},"offer":{"title":"the service name","description":"one sentence about this specific activity at Kuriftu","price":0,"original_price":0,"discount_pct":0,"confidence":0}}` as const
 
-${KURIFTU_CONTEXT}
+const outputLanguageRule = (language: Language): string =>
+  language === "am"
+    ? "OUTPUT LANGUAGE: Write ALL reasoning step text and the offer description in Amharic using Ethiopic script. Keep JSON keys, service names, and prices unchanged."
+    : "OUTPUT LANGUAGE: English."
 
-AVAILABLE SERVICES & PRICES:
-${SERVICE_CATALOG}
-
-GUEST PROFILE:
+const guestBlock = (guest: Guest): string => `GUEST PROFILE:
 - Name: ${guest.name}
 - Nationality: ${guest.nationality}, Purpose: ${guest.purpose}
 - Room: ${guest.room}, ${guest.nights} nights at Br ${guest.rate}/night
 - Channel: ${guest.channel}
 - Current spend: Br ${guest.total_spend}, Ancillary: Br ${guest.ancillary}
 - GVS: ${guest.gvs}/100, Loyalty: ${guest.loyalty}
-- Services used this stay: ${guest.services.map((s) => s.name).join(", ") || "none yet"}
-`
+- Services used this stay: ${guest.services.map((s) => s.name).join(", ") || "none yet"}`
 
-  if (isReturning) {
-    prompt += `\nRETURNING GUEST (Visit #${visitNum}):\n`
-    for (const [i, v] of pastVisits.entries()) {
-      const accepted = v.offers?.filter((o: PastVisit["offers"][0]) => o.accepted).map((o: PastVisit["offers"][0]) => o.title).join(", ") || "none"
-      const declined = v.offers?.filter((o: PastVisit["offers"][0]) => !o.accepted).map((o: PastVisit["offers"][0]) => o.title).join(", ") || "none"
-      prompt += `Visit ${i + 1}: ${v.nights}N in ${v.room}, Br ${v.spend}. Services: ${v.services?.join(", ")}. Accepted: ${accepted}. Declined: ${declined}.\n`
-    }
-  }
-
-  prompt += `
-SITUATION: Staff observed "${trigger.label}" — ${trigger.context}
-OCCUPANCY: ${occupancy}%
-PRICING RULES: <40% = -30%, 40-55% = -20%, 55-75% = -10%, 75-85% = standard, >85% = +15%
-
-YOUR TASK:
-1. Analyze this guest's profile and what they ACTUALLY need based on the situation. Think like a concierge — what would make this guest happy?
-2. Pick the service from the Kuriftu catalog that genuinely fulfills their need. You CAN combine 2 services for a better experience.
-3. Calculate the price using catalog prices adjusted by occupancy
-4. If returning, reference their history to personalize
-
-REASONING STEPS (keep each to ONE sentence):
-- profile: Who is this guest and what's their current situation
-- service_match: Which specific Kuriftu service fits this moment and why
-- price_math: "Service X: Br [catalog price] x [occupancy adjustment] = Br [final]"
-- history: ONLY if RETURNING GUEST data exists above. If first-time guest, MUST be null. NEVER invent history.
-- decision: "Recommend [service name] at Br [price]. [N]% confidence."
-
-Respond ONLY with compact JSON:
-{"reasoning":{"profile":"...","service_match":"...","price_math":"...","history":null,"decision":"..."},"offer":{"title":"the service name","description":"one sentence about this specific activity at Kuriftu","price":0,"original_price":0,"discount_pct":0,"confidence":0}}`
-
-  return prompt
+const pastVisitLine = (v: PastVisit, index: number): string => {
+  const accepted =
+    v.offers?.filter((o) => o.accepted).map((o) => o.title).join(", ") || "none"
+  const declined =
+    v.offers?.filter((o) => !o.accepted).map((o) => o.title).join(", ") || "none"
+  return `Visit ${index + 1}: ${v.nights}N in ${v.room}, Br ${v.spend}. Services: ${v.services?.join(", ")}. Accepted: ${accepted}. Declined: ${declined}.`
 }
 
-export const buildCustomPrompt = (
-  guest: Guest,
-  customMessage: string,
-  occupancy: number
-): string => {
-  const pastVisits = guest.past_visits ?? []
-  const visitNum = pastVisits.length + 1
-  const isReturning = pastVisits.length > 0
+const returningBlock = (pastVisits: PastVisit[]): string => {
+  if (pastVisits.length === 0) return ""
+  return `\nRETURNING GUEST (Visit #${pastVisits.length + 1}):\n${pastVisits
+    .map((v, i) => pastVisitLine(v, i))
+    .join("\n")}`
+}
 
-  let prompt = `You are LUXAI, an AI upsell assistant for Kuriftu Resort staff at Lake Tana, Bahir Dar.
+const thisStayOutcomesBlock = (guest: Guest): string => {
+  const accepted = guest.offers.filter((o) => o.accepted).map((o) => o.title)
+  const declined = guest.offers.filter((o) => !o.accepted).map((o) => o.title)
+  if (accepted.length === 0 && declined.length === 0) return ""
+  return `\nOFFERS ALREADY TRIED THIS VISIT:
+- Accepted: ${accepted.join(", ") || "none"}
+- Declined: ${declined.join(", ") || "none"}
+NEVER re-offer a declined service. Build on what they accepted.`
+}
+
+const corePrompt = (
+  guest: Guest,
+  occupancy: number,
+  language: Language,
+  situationBlock: string,
+  taskLines: string
+): string => `You are LUXAI, an AI upsell assistant for Kuriftu Resort staff at Lake Tana, Bahir Dar.
 Currency: Ethiopian Birr (Br). All prices in Br.
 
 ${KURIFTU_CONTEXT}
@@ -89,42 +69,59 @@ ${KURIFTU_CONTEXT}
 AVAILABLE SERVICES & PRICES:
 ${SERVICE_CATALOG}
 
-GUEST PROFILE:
-- Name: ${guest.name}
-- Nationality: ${guest.nationality}, Purpose: ${guest.purpose}
-- Room: ${guest.room}, ${guest.nights} nights at Br ${guest.rate}/night
-- Current spend: Br ${guest.total_spend}, GVS: ${guest.gvs}/100
-- Services used: ${guest.services.map((s) => s.name).join(", ") || "none yet"}
-`
+${guestBlock(guest)}
+${returningBlock(guest.past_visits ?? [])}
+${thisStayOutcomesBlock(guest)}
 
-  if (isReturning) {
-    prompt += `\nRETURNING GUEST (Visit #${visitNum}):\n`
-    for (const [i, v] of pastVisits.entries()) {
-      prompt += `Visit ${i + 1}: ${v.nights}N, Br ${v.spend}. Services: ${v.services?.join(", ")}.\n`
-    }
-  }
-
-  prompt += `
-STAFF OBSERVATION: "${customMessage}"
+${situationBlock}
 OCCUPANCY: ${occupancy}%
-PRICING RULES: <40% = -30%, 40-55% = -20%, 55-75% = -10%, 75-85% = standard, >85% = +15%
+PRICING RULES: ${PRICING_RULES}
 
 YOUR TASK:
-1. CAREFULLY read what the staff described — understand what the guest ACTUALLY WANTS TO DO. Think like a concierge: "party" means they want music, drinks, social fun — NOT dinner. "relax" means spa. "explore" means tours.
-2. Pick the service from the Kuriftu catalog that would GENUINELY fulfill this guest's desire. If they want to party, recommend Bar Lounge Evening or Live Music Night or Private Event — NOT a dinner or spa.
-3. You CAN combine 2 services for a better experience (e.g. "Bar Lounge Evening + Live Music Night" for a party). Price both and add them.
-4. Price using the catalog price adjusted by occupancy
-5. If returning, personalize using their history
+${taskLines}
+${outputLanguageRule(language)}
 
 REASONING STEPS (keep each to ONE sentence):
-- profile: Who is this guest and what they seem to want
-- service_match: Which specific Kuriftu service fits and why
+- profile: Who is this guest and their current situation
+- service_match: Which specific Kuriftu service fits this moment and why
 - price_math: "Service X: Br [catalog price] x [occupancy adjustment] = Br [final]"
 - history: ONLY if RETURNING GUEST data exists above. If first-time guest, MUST be null. NEVER invent history.
 - decision: "Recommend [service name] at Br [price]. [N]% confidence."
 
 Respond ONLY with compact JSON:
-{"reasoning":{"profile":"...","service_match":"...","price_math":"...","history":null,"decision":"..."},"offer":{"title":"the service name","description":"one sentence about this specific activity at Kuriftu","price":0,"original_price":0,"discount_pct":0,"confidence":0}}`
+${JSON_CONTRACT}`
 
-  return prompt
-}
+export const buildPrompt = (
+  guest: Guest,
+  trigger: Trigger,
+  occupancy: number,
+  language: Language = "en"
+): string =>
+  corePrompt(
+    guest,
+    occupancy,
+    language,
+    `SITUATION: Staff observed "${trigger.label}" — ${trigger.context}`,
+    `1. Analyze this guest's profile and what they ACTUALLY need based on the situation. Think like a concierge — what would make this guest happy?
+2. Pick the service from the Kuriftu catalog that genuinely fulfills their need. You CAN combine 2 services for a better experience.
+3. Calculate the price using catalog prices adjusted by occupancy.
+4. If returning, reference their history to personalize. If they declined something before, do not repeat it.`
+  )
+
+export const buildCustomPrompt = (
+  guest: Guest,
+  customMessage: string,
+  occupancy: number,
+  language: Language = "en"
+): string =>
+  corePrompt(
+    guest,
+    occupancy,
+    language,
+    `STAFF OBSERVATION: "${customMessage}"`,
+    `1. CAREFULLY read what the staff described — understand what the guest ACTUALLY WANTS TO DO. Think like a concierge: "party" means music, drinks, social fun — NOT dinner. "relax" means spa. "explore" means tours.
+2. Pick the service from the Kuriftu catalog that would GENUINELY fulfill this guest's desire. If they want to party, recommend Bar Lounge Evening or Live Music Night or Private Event — NOT dinner or spa.
+3. You CAN combine 2 services for a better experience (e.g. "Bar Lounge Evening + Live Music Night" for a party). Price both and add them.
+4. Price using the catalog price adjusted by occupancy.
+5. If returning, personalize using their history. Never repeat services they already declined.`
+  )

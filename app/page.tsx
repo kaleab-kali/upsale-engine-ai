@@ -1,8 +1,9 @@
 "use client"
 
-import React, { useMemo, useCallback } from "react"
+import React, { useMemo } from "react"
 import Link from "next/link"
 import { useApp } from "@/lib/app-context"
+import { PageSkeleton } from "@/components/Skeletons"
 
 const GVS_HIGH = 65 as const
 const GVS_MID = 40 as const
@@ -19,7 +20,7 @@ const LABEL_STYLE = { color: "var(--lx-text-muted)" } as const
 
 const DashboardPage = React.memo(
   () => {
-    const { guests, allOffers, pastGuestDB } = useApp()
+    const { guests, allOffers, pastGuestDB, dbReady } = useApp()
 
     const inHouse = useMemo(
       () => guests.filter((g) => g.status === "in-house"),
@@ -49,6 +50,8 @@ const DashboardPage = React.memo(
       () => (guests.length ? Math.round((loyaltyCount / guests.length) * PERCENT) : 0),
       [guests, loyaltyCount]
     )
+
+    if (!dbReady) return <PageSkeleton />
 
     return (
       <div className="flex flex-col gap-7">
@@ -105,17 +108,31 @@ const DashboardPage = React.memo(
 
           <div className={`${CARD} sm:col-span-2`} style={CARD_STYLE}>
             <div className={LABEL} style={LABEL_STYLE}>Quick action</div>
-            <div className="text-[15px] leading-relaxed" style={{ color: "var(--lx-text-soft)" }}>
-              {pastGuestDB.length} past guests in database. Try:{" "}
-              <Link
-                href="/checkin"
-                className="text-[15px] font-medium underline"
-                style={{ color: "var(--lx-lav)" }}
-              >
-                check in &quot;Sara Masresha&quot; or &quot;Meron Alemu&quot;
-              </Link>{" "}
-              as returning guests to see AI use their history.
-            </div>
+            {pastGuestDB.length > 0 ? (
+              <div className="text-[15px] leading-relaxed" style={{ color: "var(--lx-text-soft)" }}>
+                {pastGuestDB.length} past guests in database. Try:{" "}
+                <Link
+                  href="/checkin"
+                  className="text-[15px] font-medium underline"
+                  style={{ color: "var(--lx-lav)" }}
+                >
+                  check in &quot;Sara Masresha&quot; or &quot;Meron Alemu&quot;
+                </Link>{" "}
+                as returning guests to see AI use their history.
+              </div>
+            ) : (
+              <div className="text-[15px] leading-relaxed" style={{ color: "var(--lx-text-soft)" }}>
+                Check out a guest to build your returning-guest database, or{" "}
+                <Link
+                  href="/checkin"
+                  className="text-[15px] font-medium underline"
+                  style={{ color: "var(--lx-lav)" }}
+                >
+                  check in a new guest
+                </Link>{" "}
+                to start capturing upsell revenue.
+              </div>
+            )}
           </div>
         </div>
 
@@ -125,7 +142,21 @@ const DashboardPage = React.memo(
               Active guests — click to view
             </div>
           </div>
-          {inHouse.map((g) => (
+          {inHouse.length === 0 ? (
+            <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
+              <div className="text-[15px]" style={{ color: "var(--lx-text-muted)" }}>
+                No guests are currently in-house.
+              </div>
+              <Link
+                href="/checkin"
+                className="cursor-pointer rounded-lg px-5 py-2.5 text-sm font-medium text-white"
+                style={{ background: "var(--lx-mint)", textDecoration: "none" }}
+              >
+                + Check In a Guest
+              </Link>
+            </div>
+          ) : (
+            inHouse.map((g) => (
             <Link
               key={g.id}
               href={`/guests/${g.id}`}
@@ -186,7 +217,8 @@ const DashboardPage = React.memo(
                 )}
               </div>
             </Link>
-          ))}
+            ))
+          )}
         </div>
       </div>
     )

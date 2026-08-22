@@ -60,7 +60,8 @@ create table if not exists past_visits (
   created_at timestamptz default now()
 );
 
--- Enable RLS but allow all for anon (hackathon mode)
+-- Enable RLS. Open anon policies below are for local/demo use only.
+-- Before production, run docs/migrations/002-product-hardening.sql
 alter table guests enable row level security;
 alter table guest_services enable row level security;
 alter table offers enable row level security;
