@@ -6,18 +6,22 @@ import {
   useState,
   useCallback,
   useEffect,
+  useRef,
   type ReactNode,
 } from "react"
 import type {
   Guest,
+  Language,
   PastVisitRecord,
   AllOfferRecord,
   ReasoningResult,
   Trigger,
 } from "@/lib/types"
-import { SERVICES, ROOMS } from "@/lib/data"
+import { SERVICES } from "@/lib/data"
 import { calcGVS, buildLocalReasoning, buildCustomLocalReasoning, getLoyaltyTier } from "@/lib/engine"
 import { buildPrompt, buildCustomPrompt } from "@/lib/ai-prompt"
+import { callGemini } from "@/lib/ai-client"
+import { buildNewGuest, buildReturningGuest } from "@/lib/guest-factory"
 import * as db from "@/lib/supabase-db"
 
 const STEP_DELAY_MS = 550 as const
@@ -43,15 +47,19 @@ interface AppState {
   checkInOpen: boolean
   checkoutGuest: CheckoutData | null
   dbReady: boolean
+  dbError: string | null
+  language: Language
   setOccupancy: (v: number) => void
   setCheckInOpen: (v: boolean) => void
   setCheckoutGuest: (v: CheckoutData | null) => void
-  addService: (guestId: string, serviceId: string) => void
-  triggerAI: (guestId: string, trigger: Trigger) => void
-  triggerCustomAI: (guestId: string, message: string) => void
-  acceptOffer: (guestId: string) => void
-  declineOffer: (guestId: string) => void
-  processCheckout: (guestId: string) => void
+  setLanguage: (v: Language) => void
+  clearDbError: () => void
+  addService: (guestId: string, serviceId: string) => Promise<void>
+  triggerAI: (guestId: string, trigger: Trigger) => Promise<void>
+  triggerCustomAI: (guestId: string, message: string) => Promise<void>
+  acceptOffer: (guestId: string) => Promise<void>
+  declineOffer: (guestId: string) => Promise<void>
+  processCheckout: (guestId: string) => Promise<void>
   checkInNew: (data: {
     name: string
     nationality: string
@@ -59,102 +67,22 @@ interface AppState {
     nights: number
     purpose: string
     channel: string
-  }) => Promise<string>
-  checkInReturning: (record: PastVisitRecord, stay: { roomId: string; nights: number; purpose: string; channel: string }) => Promise<string>
-  enrollLoyalty: (guestId: string) => void
+  }) => Promise<string | null>
+  checkInReturning: (
+    record: PastVisitRecord,
+    stay: { roomId: string; nights: number; purpose: string; channel: string }
+  ) => Promise<string | null>
+  enrollLoyalty: (guestId: string) => Promise<void>
   clearReasoning: () => void
   refreshFromDB: () => Promise<void>
 }
 
 const AppContext = createContext<AppState | null>(null)
 
-export const useApp = () => {
+export const useApp = (): AppState => {
   const ctx = useContext(AppContext)
   if (!ctx) throw new Error("useApp must be used within AppProvider")
   return ctx
-}
-
-const safeJsonParse = (raw: string): Record<string, unknown> | null => {
-  const cleaned = raw
-    .replace(/```json\n?/g, "")
-    .replace(/```\n?/g, "")
-    .trim()
-
-  const firstBrace = cleaned.indexOf("{")
-  const lastBrace = cleaned.lastIndexOf("}")
-  if (firstBrace === -1 || lastBrace === -1) return null
-
-  const jsonStr = cleaned.slice(firstBrace, lastBrace + 1)
-
-  let result: Record<string, unknown> | null = null
-  try { result = JSON.parse(jsonStr) } catch { return null }
-  return result
-}
-
-const parseAIResponse = (
-  text: string,
-  triggerId: string
-): ReasoningResult | null => {
-  const parsed = safeJsonParse(text) as {
-    reasoning?: {
-      profile?: string
-      patterns?: string
-      capacity?: string
-      price_math?: string
-      history?: string | null
-      decision?: string
-    }
-    offer?: {
-      title?: string
-      description?: string
-      price?: number
-      original_price?: number
-      discount_pct?: number
-      confidence?: number
-    }
-  } | null
-
-  if (!parsed?.reasoning || !parsed?.offer) return null
-
-  return {
-    steps: [
-      { label: "Profile", text: parsed.reasoning.profile ?? "" },
-      ...(parsed.reasoning.history
-        ? [{ label: "History", text: parsed.reasoning.history }]
-        : []),
-      { label: "Service Match", text: (parsed.reasoning as Record<string, string>).service_match ?? parsed.reasoning.patterns ?? "" },
-      { label: "Price", text: parsed.reasoning.price_math ?? "" },
-      { label: "Decision", text: parsed.reasoning.decision ?? "" },
-    ],
-    offer: {
-      title: parsed.offer.title ?? "Special Offer",
-      description: parsed.offer.description ?? "",
-      price: parsed.offer.price ?? 0,
-      original_price: parsed.offer.original_price ?? 0,
-      discount_pct: parsed.offer.discount_pct ?? 0,
-      confidence: parsed.offer.confidence ?? 70,
-      trigger_id: triggerId,
-    },
-  }
-}
-
-const callGemini = async (
-  prompt: string,
-  triggerId: string
-): Promise<ReasoningResult | null> => {
-  try {
-    const res = await fetch("/api/ai", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt }),
-    })
-    if (!res.ok) return null
-    const data = await res.json()
-    if (!data.text) return null
-    return parseAIResponse(data.text, triggerId)
-  } catch {
-    return null
-  }
 }
 
 export const AppProvider = ({ children }: { children: ReactNode }) => {
@@ -169,13 +97,43 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   const [checkInOpen, setCheckInOpen] = useState(false)
   const [checkoutGuest, setCheckoutGuest] = useState<CheckoutData | null>(null)
   const [dbReady, setDbReady] = useState(false)
+  const [dbError, setDbError] = useState<string | null>(null)
+  const [language, setLanguage] = useState<Language>("en")
+
+  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([])
+
+  const registerTimer = useCallback((fn: () => void, delay: number) => {
+    const id = setTimeout(fn, delay)
+    timersRef.current.push(id)
+  }, [])
+
+  const clearTimers = useCallback(() => {
+    for (const id of timersRef.current) clearTimeout(id)
+    timersRef.current = []
+  }, [])
+
+  useEffect(() => clearTimers, [clearTimers])
 
   const refreshFromDB = useCallback(async () => {
-    const fetchedGuests = await db.fetchGuests()
-    setGuests(fetchedGuests)
+    const guestsResult = await db.fetchGuests()
+    if (guestsResult.error) {
+      setDbError(`Could not load guests: ${guestsResult.error}`)
+      setDbReady(true)
+      return
+    }
 
-    const fetchedPastVisits = await db.fetchPastVisits()
-    setPastGuestDB(fetchedPastVisits)
+    const visitsResult = await db.fetchPastVisits()
+    if (visitsResult.error) {
+      setDbError(`Could not load past visits: ${visitsResult.error}`)
+      setDbReady(true)
+      return
+    }
+
+    const fetchedGuests = guestsResult.data ?? []
+    setGuests(fetchedGuests)
+    setPastGuestDB(visitsResult.data ?? [])
+    setDbError(null)
+    setDbReady(true)
 
     const offers: AllOfferRecord[] = []
     for (const g of fetchedGuests) {
@@ -193,39 +151,37 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   }, [])
 
   useEffect(() => {
-    const init = async () => {
-      await refreshFromDB()
-      setDbReady(true)
-    }
-    init()
+    refreshFromDB()
   }, [refreshFromDB])
 
-  const animateReasoning = useCallback((result: ReasoningResult) => {
-    setReasoning(result)
-    setReasoningStep(0)
-    setCurrentOffer(null)
-    setIsAnalyzing(true)
+  const animateReasoning = useCallback(
+    (result: ReasoningResult) => {
+      clearTimers()
+      setReasoning(result)
+      setReasoningStep(0)
+      setCurrentOffer(null)
+      setIsAnalyzing(true)
 
-    let step = 0
-    const advance = () => {
-      step++
-      setReasoningStep(step)
-      if (step < result.steps.length) {
-        setTimeout(advance, STEP_DELAY_MS)
-      } else {
-        setCurrentOffer(result.offer)
-        setIsAnalyzing(false)
+      let step = 0
+      const advance = () => {
+        step++
+        setReasoningStep(step)
+        if (step < result.steps.length) {
+          registerTimer(advance, STEP_DELAY_MS)
+        } else {
+          setCurrentOffer(result.offer)
+          setIsAnalyzing(false)
+        }
       }
-    }
-    setTimeout(advance, STEP_DELAY_MS)
-  }, [])
+      registerTimer(advance, STEP_DELAY_MS)
+    },
+    [clearTimers, registerTimer]
+  )
 
   const addService = useCallback(
     async (guestId: string, serviceId: string) => {
       const svc = SERVICES.find((s) => s.id === serviceId)
       if (!svc) return
-
-      await db.insertService(guestId, svc.name, svc.department, svc.price)
 
       setGuests((prev) =>
         prev.map((g) => {
@@ -245,20 +201,69 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
             ],
             total_spend: g.total_spend + svc.price,
             ancillary: g.ancillary + svc.price,
-          } as Guest
+          } satisfies Guest
           updated.gvs = calcGVS(updated)
-
-          db.updateGuest(guestId, {
-            total_spend: updated.total_spend,
-            ancillary: updated.ancillary,
-            gvs: updated.gvs,
-          })
-
           return updated
         })
       )
+
+      const insertResult = await db.insertService(guestId, svc.name, svc.department, svc.price)
+      if (insertResult.error) {
+        setDbError(`Could not save service: ${insertResult.error}`)
+        await refreshFromDB()
+        return
+      }
+
+      const guest = guests.find((g) => g.id === guestId)
+      if (!guest) return
+      const updated = {
+        ...guest,
+        total_spend: guest.total_spend + svc.price,
+        ancillary: guest.ancillary + svc.price,
+      }
+      const updateResult = await db.updateGuest(guestId, {
+        total_spend: updated.total_spend,
+        ancillary: updated.ancillary,
+        gvs: calcGVS({ ...updated, services: [], offers: [], past_visits: [] }),
+      })
+      if (updateResult.error) setDbError(`Could not update guest: ${updateResult.error}`)
     },
-    []
+    [guests, refreshFromDB]
+  )
+
+  const runAiRequest = useCallback(
+    async (
+      guest: Guest,
+      prompt: string,
+      triggerId: string,
+      localFallback: ReasoningResult
+    ) => {
+      const aiCall = await callGemini(prompt, triggerId)
+      if (aiCall.result) {
+        animateReasoning(aiCall.result)
+        return
+      }
+      if (aiCall.error && !aiCall.error.includes("No API key")) {
+        setDbError(`${aiCall.error}. Showing a locally computed offer instead.`)
+      }
+      animateReasoning(localFallback)
+    },
+    [animateReasoning]
+  )
+
+  const bumpOffersMade = useCallback(
+    (guestId: string) => {
+      const guest = guests.find((g) => g.id === guestId)
+      if (!guest) return
+      const newOffersMade = guest.offers_made + 1
+      setGuests((prev) =>
+        prev.map((g) =>
+          g.id === guestId ? { ...g, offers_made: newOffersMade } : g
+        )
+      )
+      db.updateGuest(guestId, { offers_made: newOffersMade })
+    },
+    [guests]
   )
 
   const triggerAI = useCallback(
@@ -269,20 +274,17 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       setIsAnalyzing(true)
       setReasoning(null)
       setCurrentOffer(null)
+      bumpOffersMade(guestId)
 
-      const newOffersMade = guest.offers_made + 1
-      setGuests((prev) =>
-        prev.map((g) =>
-          g.id === guestId ? { ...g, offers_made: newOffersMade } : g
-        )
+      const prompt = buildPrompt(guest, trigger, occupancy, language)
+      await runAiRequest(
+        guest,
+        prompt,
+        trigger.id,
+        { ...buildLocalReasoning(guest, trigger, occupancy), source: "local" }
       )
-      db.updateGuest(guestId, { offers_made: newOffersMade })
-
-      const prompt = buildPrompt(guest, trigger, occupancy)
-      const aiResult = await callGemini(prompt, trigger.id)
-      animateReasoning(aiResult ?? buildLocalReasoning(guest, trigger, occupancy))
     },
-    [guests, occupancy, animateReasoning]
+    [guests, occupancy, language, bumpOffersMade, runAiRequest]
   )
 
   const triggerCustomAI = useCallback(
@@ -293,20 +295,17 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       setIsAnalyzing(true)
       setReasoning(null)
       setCurrentOffer(null)
+      bumpOffersMade(guestId)
 
-      const newOffersMade = guest.offers_made + 1
-      setGuests((prev) =>
-        prev.map((g) =>
-          g.id === guestId ? { ...g, offers_made: newOffersMade } : g
-        )
+      const prompt = buildCustomPrompt(guest, message, occupancy, language)
+      await runAiRequest(
+        guest,
+        prompt,
+        "custom",
+        { ...buildCustomLocalReasoning(guest, message, occupancy), source: "local" }
       )
-      db.updateGuest(guestId, { offers_made: newOffersMade })
-
-      const prompt = buildCustomPrompt(guest, message, occupancy)
-      const aiResult = await callGemini(prompt, "custom")
-      animateReasoning(aiResult ?? buildCustomLocalReasoning(guest, message, occupancy))
     },
-    [guests, occupancy, animateReasoning]
+    [guests, occupancy, language, bumpOffersMade, runAiRequest]
   )
 
   const acceptOffer = useCallback(
@@ -317,7 +316,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
       const offerPrice = currentOffer.price ?? 0
 
-      await db.insertOffer(guestId, {
+      const insertResult = await db.insertOffer(guestId, {
         title: currentOffer.title,
         description: currentOffer.description,
         price: currentOffer.price,
@@ -328,6 +327,10 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         accepted: true,
         reasoning: {},
       })
+      if (insertResult.error) {
+        setDbError(`Could not save offer: ${insertResult.error}`)
+        return
+      }
 
       const newSpend = guest.total_spend + offerPrice
       const newAnc = guest.ancillary + offerPrice
@@ -350,19 +353,25 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
                 trigger_id: currentOffer.trigger_id,
               },
             ],
-          } as Guest
+          } satisfies Guest
           updated.gvs = calcGVS(updated)
-
-          db.updateGuest(guestId, {
-            total_spend: newSpend,
-            ancillary: newAnc,
-            offers_accepted: newAccepted,
-            gvs: updated.gvs,
-          })
-
           return updated
         })
       )
+
+      const gvsForDb = calcGVS({
+        ...guest,
+        total_spend: newSpend,
+        ancillary: newAnc,
+        offers_accepted: newAccepted,
+      })
+      const updateResult = await db.updateGuest(guestId, {
+        total_spend: newSpend,
+        ancillary: newAnc,
+        offers_accepted: newAccepted,
+        gvs: gvsForDb,
+      })
+      if (updateResult.error) setDbError(`Could not update guest: ${updateResult.error}`)
 
       setAllOffers((prev) => [
         ...prev,
@@ -388,7 +397,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       const guest = guests.find((g) => g.id === guestId)
       if (!guest) return
 
-      await db.insertOffer(guestId, {
+      const insertResult = await db.insertOffer(guestId, {
         title: currentOffer.title,
         description: currentOffer.description,
         price: currentOffer.price,
@@ -399,6 +408,10 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         accepted: false,
         reasoning: {},
       })
+      if (insertResult.error) {
+        setDbError(`Could not save offer: ${insertResult.error}`)
+        return
+      }
 
       setGuests((prev) =>
         prev.map((g) =>
@@ -465,13 +478,17 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         })),
       }
 
-      await db.updateGuest(guestId, {
+      const updateResult = await db.updateGuest(guestId, {
         status: "checked-out",
         gvs: finalGvs,
         loyalty: tier,
       })
+      if (updateResult.error) {
+        setDbError(`Could not check out guest: ${updateResult.error}`)
+        return
+      }
 
-      await db.insertPastVisit(
+      const visitResult = await db.insertPastVisit(
         guest.name,
         guest.nationality,
         guest.purpose,
@@ -479,6 +496,9 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         finalGvs,
         visitSnapshot
       )
+      if (visitResult.error) {
+        setDbError(`Could not archive the visit: ${visitResult.error}`)
+      }
 
       setGuests((prev) =>
         prev.map((g) =>
@@ -488,10 +508,24 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         )
       )
 
-      const fetchedPastVisits = await db.fetchPastVisits()
-      setPastGuestDB(fetchedPastVisits)
+      const visitsResult = await db.fetchPastVisits()
+      if (visitsResult.data) setPastGuestDB(visitsResult.data)
     },
     [guests]
+  )
+
+  const createGuestRecord = useCallback(
+    async (guestBase: Omit<Guest, "services" | "offers" | "past_visits">) => {
+      const insertResult = await db.insertGuest(guestBase)
+      if (insertResult.error || !insertResult.data) {
+        setDbError(insertResult.error ?? "Failed to create guest in database")
+        return null
+      }
+      const fetched = await db.fetchGuests()
+      if (fetched.data) setGuests(fetched.data)
+      return insertResult.data
+    },
+    []
   )
 
   const checkInNew = useCallback(
@@ -502,83 +536,16 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       nights: number
       purpose: string
       channel: string
-    }) => {
-      const room = ROOMS.find((r) => r.id === data.roomId) ?? ROOMS[1]
-
-      const guestBase = {
-        id: "",
-        name: data.name || "New Guest",
-        nationality: data.nationality,
-        room: room.name,
-        rate: room.rate,
-        nights: data.nights,
-        purpose: data.purpose,
-        channel: data.channel,
-        total_spend: room.rate * data.nights,
-        room_revenue: room.rate * data.nights,
-        ancillary: 0,
-        gvs: 0,
-        loyalty: "none" as const,
-        status: "in-house" as const,
-        offers_made: 0,
-        offers_accepted: 0,
-      }
-      guestBase.gvs = calcGVS({
-        ...guestBase,
-        services: [],
-        offers: [],
-        past_visits: [],
-      })
-
-      const dbId = await db.insertGuest(guestBase)
-      if (!dbId) throw new Error("Failed to create guest in database")
-
-      const fetchedGuests = await db.fetchGuests()
-      setGuests(fetchedGuests)
-
-      return dbId
-    },
-    []
+    }) => createGuestRecord(buildNewGuest(data)),
+    [createGuestRecord]
   )
 
   const checkInReturning = useCallback(
-    async (record: PastVisitRecord, stay: { roomId: string; nights: number; purpose: string; channel: string }) => {
-      const room = ROOMS.find((r) => r.id === stay.roomId) ?? ROOMS[1]
-
-      const guestBase = {
-        id: "",
-        name: record.guest_name,
-        nationality: record.nationality,
-        room: room.name,
-        rate: room.rate,
-        nights: stay.nights,
-        purpose: stay.purpose,
-        channel: stay.channel,
-        total_spend: room.rate * stay.nights,
-        room_revenue: room.rate * stay.nights,
-        ancillary: 0,
-        gvs: 0,
-        loyalty: record.loyalty as Guest["loyalty"],
-        status: "in-house" as const,
-        offers_made: 0,
-        offers_accepted: 0,
-      }
-      guestBase.gvs = calcGVS({
-        ...guestBase,
-        services: [],
-        offers: [],
-        past_visits: record.past_visits ?? [],
-      })
-
-      const dbId = await db.insertGuest(guestBase)
-      if (!dbId) throw new Error("Failed to create returning guest in database")
-
-      const fetchedGuests = await db.fetchGuests()
-      setGuests(fetchedGuests)
-
-      return dbId
-    },
-    []
+    async (
+      record: PastVisitRecord,
+      stay: { roomId: string; nights: number; purpose: string; channel: string }
+    ) => createGuestRecord(buildReturningGuest(record, stay)),
+    [createGuestRecord]
   )
 
   const enrollLoyalty = useCallback(
@@ -587,7 +554,11 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       if (!guest) return
       const tier = getLoyaltyTier(guest.gvs)
 
-      await db.updateGuest(guestId, { loyalty: tier })
+      const updateResult = await db.updateGuest(guestId, { loyalty: tier })
+      if (updateResult.error) {
+        setDbError(`Could not enroll loyalty: ${updateResult.error}`)
+        return
+      }
 
       setGuests((prev) =>
         prev.map((g) => (g.id === guestId ? { ...g, loyalty: tier } : g))
@@ -597,11 +568,14 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   )
 
   const clearReasoning = useCallback(() => {
+    clearTimers()
     setReasoning(null)
     setReasoningStep(-1)
     setCurrentOffer(null)
     setIsAnalyzing(false)
-  }, [])
+  }, [clearTimers])
+
+  const clearDbError = useCallback(() => setDbError(null), [])
 
   return (
     <AppContext.Provider
@@ -617,9 +591,13 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         checkInOpen,
         checkoutGuest,
         dbReady,
+        dbError,
+        language,
         setOccupancy,
         setCheckInOpen,
         setCheckoutGuest,
+        setLanguage,
+        clearDbError,
         addService,
         triggerAI,
         triggerCustomAI,
