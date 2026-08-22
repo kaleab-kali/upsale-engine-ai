@@ -17,6 +17,7 @@ const UpsellPage = React.memo(
       guests,
       reasoning,
       reasoningStep,
+      streamedSteps,
       currentOffer,
       isAnalyzing,
       dbReady,
@@ -258,7 +259,7 @@ const UpsellPage = React.memo(
           </div>
         )}
 
-        {reasoning && (
+        {(reasoning || streamedSteps.length > 0) && (
           <div className="rounded-xl p-5 sm:p-7" style={{ background: "var(--lx-header-bg)" }}>
             <div className="mb-4 flex items-center gap-2">
               <div
@@ -271,12 +272,20 @@ const UpsellPage = React.memo(
               >
                 {isAnalyzing ? "Analyzing..." : "AI Reasoning"}
               </span>
+              {isAnalyzing && streamedSteps.length > 0 && !reasoning && (
+                <span
+                  className="ml-auto rounded-full px-2.5 py-1 text-[9px] uppercase tracking-[1.5px]"
+                  style={{ background: "rgba(232,173,122,0.12)", color: "var(--lx-amber)" }}
+                >
+                  live
+                </span>
+              )}
             </div>
             <div className="flex flex-col gap-3">
-              {reasoning.steps.map(
+              {(reasoning ? reasoning.steps : streamedSteps).map(
                 (step, i) =>
-                  i <= reasoningStep && (
-                    <div key={step.label} className="animate-fade-in-up" style={{ animationDelay: `${i * 0.1}s` }}>
+                  (reasoning ? i <= reasoningStep : true) && (
+                    <div key={`${step.label}-${i}`} className="animate-fade-in-up" style={{ animationDelay: `${Math.min(i, 5) * 0.05}s` }}>
                       <div
                         className="mb-0.5 text-[10px] uppercase tracking-[2px]"
                         style={{ color: "var(--lx-amber)" }}
