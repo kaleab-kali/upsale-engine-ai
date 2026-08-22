@@ -36,14 +36,14 @@ const STEPS = [
 ] as const
 
 const DEMO_FLOW = [
-  "Open the Dashboard — you'll see 4 guests with real data from Kuriftu Lake Tana",
+  "Open the Dashboard — you'll see guests with live data from Kuriftu Lake Tana",
   "Go to AI Upsell Engine — select a guest and click \"Asking about spa\"",
   "Watch the AI reason step-by-step: Profile, Service Match, Pricing, Decision",
   "Accept the offer — revenue updates instantly on the dashboard",
   "Move the Occupancy slider (top right) to 40% — trigger the same offer and see the price drop with a discount",
-  "Go to Check In > Returning Guest tab — select \"Tigist Bekele\" (3 past visits)",
-  "Fill in room and nights, check her in — notice \"Visit #4\" badge on her profile",
-  "Go to AI Upsell Engine, select Tigist — the AI now references her past visits and preferences",
+  "Go to Check In > Returning Guest tab — select \"Meron Alemu\" (gold, 3 past visits)",
+  "Fill in room and nights, check her in — notice the Visit #4 badge on her profile",
+  "Select Meron in the Upsell Engine — the AI now references her past visits and preferences",
   "Type a custom message like \"Guest wants anniversary dinner\" — AI generates a personalized offer",
   "Process checkout on any guest — see final GVS, loyalty tier, and projected LTV",
 ] as const
@@ -101,7 +101,7 @@ const GuidePage = React.memo(
         <div className="mb-1 flex items-center gap-2">
           <div className="h-2 w-2 rounded-full" style={{ background: "var(--lx-amber)" }} />
           <span className="text-xs font-medium uppercase tracking-widest" style={{ color: "var(--lx-amber-text)" }}>
-            Suggested Demo Flow (10 min)
+            Quick Start (10 minutes)
           </span>
         </div>
         <div className="mb-4 text-sm" style={{ color: "var(--lx-text-soft)" }}>
